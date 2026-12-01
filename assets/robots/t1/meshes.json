@@ -1,0 +1,19 @@
+{
+  "baselink.stl": "baselink.STL.bin",
+  "fl_foot_link.stl": "FL_FOOT_Link.STL.bin",
+  "fl_hip_pitch_link.stl": "FL_HIP_PITCH_Link.STL.bin",
+  "fl_hip_roll_link.stl": "FL_HIP_ROLL_Link.STL.bin",
+  "fl_knee_link.stl": "FL_KNEE_Link.STL.bin",
+  "fr_foot_link.stl": "FR_FOOT_Link.STL.bin",
+  "fr_hip_pitch_link.stl": "FR_HIP_PITCH_Link.STL.bin",
+  "fr_hip_roll_link.stl": "FR_HIP_ROLL_Link.STL.bin",
+  "fr_knee_link.stl": "FR_KNEE_Link.STL.bin",
+  "rl_foot_link.stl": "RL_FOOT_Link.STL.bin",
+  "rl_hip_pitch_link.stl": "RL_HIP_PITCH_Link.STL.bin",
+  "rl_hip_roll_link.stl": "RL_HIP_ROLL_Link.STL.bin",
+  "rl_knee_link.stl": "RL_KNEE_Link.STL.bin",
+  "rr_foot_link.stl": "RR_FOOT_Link.STL.bin",
+  "rr_hip_pitch_link.stl": "RR_HIP_PITCH_Link.STL.bin",
+  "rr_hip_roll_link.stl": "RR_HIP_ROLL_Link.STL.bin",
+  "rr_knee_link.stl": "RR_KNEE_Link.STL.bin"
+}

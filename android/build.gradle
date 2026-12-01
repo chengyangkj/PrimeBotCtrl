@@ -1,0 +1,35 @@
+allprojects {
+    repositories {
+        maven {
+            url = uri("https://storage.flutter-io.cn/download.flutter.io")
+            content {
+                includeGroup "io.flutter"
+            }
+        }
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.buildDir = "../build"
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+subprojects {
+    project.evaluationDependsOn(":app")
+    project.plugins.withId("com.android.library") {
+        // Older plugins pin an SDK below the Flutter embedding's requirements.
+        project.androidComponents.finalizeDsl { extension ->
+            extension.compileSdk = rootProject.project(":app").android.compileSdk
+            if (project.name == "file_selector_android") {
+                // Lint 32.3.1's comment parser calls List.removeLast() on JDK 17.
+                // The DSL takes issue IDs, not the detector's class name.
+                extension.lint.disable.addAll(["EasterEgg", "StopShip"])
+            }
+        }
+    }
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}

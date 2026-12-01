@@ -1,0 +1,139 @@
+name: Release PrimeBotCtrl
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    if: ${{ !github.event.deleted }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            runner: ubuntu-24.04
+            asset: PrimeBotCtrl-android.apk
+          - platform: linux
+            runner: ubuntu-24.04
+            asset: PrimeBotCtrl-linux-x64.tar.gz
+          - platform: windows
+            runner: windows-2022
+            asset: PrimeBotCtrl-windows-x64.zip
+          - platform: macos
+            runner: macos-15
+            asset: PrimeBotCtrl-macos.zip
+          - platform: web
+            runner: ubuntu-24.04
+            asset: PrimeBotCtrl-web.tar.gz
+    env:
+      RELEASE_ASSET: ${{ matrix.asset }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android SDK packages
+        if: matrix.platform == 'android'
+        run: sdkmanager 'platforms;android-36' 'cmake;3.31.4' 'ndk;28.2.13676358'
+
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev libegl-dev libopengl-dev
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build Android APK
+        if: matrix.platform == 'android'
+        run: |
+          flutter build apk --release --no-pub
+          cp build/app/outputs/flutter-apk/app-release.apk "$RELEASE_ASSET"
+
+      - name: Build Linux bundle
+        if: matrix.platform == 'linux'
+        run: |
+          flutter build linux --release --no-pub
+          tar -czf "$RELEASE_ASSET" -C build/linux/x64/release/bundle .
+
+      - name: Build Windows bundle
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          flutter build windows --release --no-pub
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            (Resolve-Path 'build/windows/x64/runner/Release').Path,
+            (Join-Path $PWD.Path $env:RELEASE_ASSET)
+          )
+
+      - name: Build macOS app
+        if: matrix.platform == 'macos'
+        run: |
+          flutter build macos --release --no-pub
+          ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/*.app "$RELEASE_ASSET"
+
+      - name: Build Web bundle
+        if: matrix.platform == 'web'
+        run: |
+          flutter build web --release --no-pub
+          tar -czf "$RELEASE_ASSET" -C build/web .
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PrimeBotCtrl ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/PrimeBotCtrl-android.apk
+            release-assets/PrimeBotCtrl-linux-x64.tar.gz
+            release-assets/PrimeBotCtrl-windows-x64.zip
+            release-assets/PrimeBotCtrl-macos.zip
+            release-assets/PrimeBotCtrl-web.tar.gz

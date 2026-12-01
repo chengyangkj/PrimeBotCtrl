@@ -1,0 +1,195 @@
+{
+  "header": {
+    "stamp": {
+      "sec": 0,
+      "nanosec": 0
+    },
+    "code": 0
+  },
+  "actions": [
+    "BIPED_BLIND_TERRAIN",
+    "BIPED_CUSTOM_UPPER",
+    "BIPED_GROUND_POSE",
+    "BIPED_LEAVE_SEAT",
+    "BIPED_RECORD_UPPER",
+    "BIPED_RECOVERY",
+    "BIPED_RUN",
+    "BIPED_STAND_DEFAULT",
+    "BIPED_TAKE_SEAT",
+    "BIPED_WALK_RUN",
+    "BIPED_WHOLE_BODY_CTRL",
+    "DAMPING_DEFAULT",
+    "LIE_FACE_DOWN",
+    "LIE_FACE_UP",
+    "LYING_DEFAULT",
+    "MIMIC",
+    "MIMIC_LINKCRAFT",
+    "MIMIC_OPENSOURCE",
+    "MIMIC_OPENSOURCE_V2",
+    "MIMIC_V2",
+    "PASSIVE_DEFAULT",
+    "STAND_UP",
+    "STORE_DEFAULT",
+    "TEST_FOURIER",
+    "TEST_PLATFORM",
+    "TRAJECTORY_GENERATOR"
+  ],
+  "commands": [
+    {
+      "action": {
+        "value": 1012
+      },
+      "action_desc": "BIPED_BLIND_TERRAIN"
+    },
+    {
+      "action": {
+        "value": 1014
+      },
+      "action_desc": "BIPED_CUSTOM_UPPER"
+    },
+    {
+      "action": {
+        "value": 0
+      },
+      "action_desc": "BIPED_GROUND_POSE"
+    },
+    {
+      "action": {
+        "value": 1017
+      },
+      "action_desc": "BIPED_LEAVE_SEAT"
+    },
+    {
+      "action": {
+        "value": 302
+      },
+      "action_desc": "BIPED_RECORD_UPPER"
+    },
+    {
+      "action": {
+        "value": 200
+      },
+      "action_desc": "BIPED_RECOVERY"
+    },
+    {
+      "action": {
+        "value": 1015
+      },
+      "action_desc": "BIPED_RUN"
+    },
+    {
+      "action": {
+        "value": 201
+      },
+      "action_desc": "BIPED_STAND_DEFAULT"
+    },
+    {
+      "action": {
+        "value": 1016
+      },
+      "action_desc": "BIPED_TAKE_SEAT"
+    },
+    {
+      "action": {
+        "value": 1002
+      },
+      "action_desc": "BIPED_WALK_RUN"
+    },
+    {
+      "action": {
+        "value": 1005
+      },
+      "action_desc": "BIPED_WHOLE_BODY_CTRL"
+    },
+    {
+      "action": {
+        "value": 2
+      },
+      "action_desc": "DAMPING_DEFAULT"
+    },
+    {
+      "action": {
+        "value": 1009
+      },
+      "action_desc": "LIE_FACE_DOWN"
+    },
+    {
+      "action": {
+        "value": 1010
+      },
+      "action_desc": "LIE_FACE_UP"
+    },
+    {
+      "action": {
+        "value": 1008
+      },
+      "action_desc": "LYING_DEFAULT"
+    },
+    {
+      "action": {
+        "value": 1003
+      },
+      "action_desc": "MIMIC"
+    },
+    {
+      "action": {
+        "value": 1004
+      },
+      "action_desc": "MIMIC_LINKCRAFT"
+    },
+    {
+      "action": {
+        "value": 1006
+      },
+      "action_desc": "MIMIC_OPENSOURCE"
+    },
+    {
+      "action": {
+        "value": 1019
+      },
+      "action_desc": "MIMIC_OPENSOURCE_V2"
+    },
+    {
+      "action": {
+        "value": 1018
+      },
+      "action_desc": "MIMIC_V2"
+    },
+    {
+      "action": {
+        "value": 1
+      },
+      "action_desc": "PASSIVE_DEFAULT"
+    },
+    {
+      "action": {
+        "value": 1007
+      },
+      "action_desc": "STAND_UP"
+    },
+    {
+      "action": {
+        "value": 1001
+      },
+      "action_desc": "STORE_DEFAULT"
+    },
+    {
+      "action": {
+        "value": 0
+      },
+      "action_desc": "TEST_FOURIER"
+    },
+    {
+      "action": {
+        "value": 0
+      },
+      "action_desc": "TEST_PLATFORM"
+    },
+    {
+      "action": {
+        "value": 0
+      },
+      "action_desc": "TRAJECTORY_GENERATOR"
+    }
+  ]
+}

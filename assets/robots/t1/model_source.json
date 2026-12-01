@@ -1,0 +1,94 @@
+{
+  "source": "qyro-t1-urdf-main",
+  "urdf": "T1-V2.urdf",
+  "quality": "high",
+  "normal_crease_degrees": 45,
+  "urdf_sha256": "5f52126e4f6aa6eb67e3329b0bee8c2a645da3b96e98e3f59a574cc5e415f119",
+  "meshes": {
+    "baselink.stl": {
+      "source_sha256": "dde29d667660cd52a4ad906fba8557bd1275b43b7e91f594fdcadbcc35bd0d9f",
+      "original_triangles": 199999,
+      "rendered_triangles": 23999
+    },
+    "fl_foot_link.stl": {
+      "source_sha256": "42aceb5ca1e40101c70ed482a16390d18991c83f6769eaba54932a3bb60cc00a",
+      "original_triangles": 12540,
+      "rendered_triangles": 7998
+    },
+    "fl_hip_pitch_link.stl": {
+      "source_sha256": "5f378f9bfa3eee67ebb16a0088e7e9d043b00bf3788ee4bc57d0264dd001d32b",
+      "original_triangles": 38758,
+      "rendered_triangles": 7999
+    },
+    "fl_hip_roll_link.stl": {
+      "source_sha256": "e1626cbebdadeffd7d7a84acda75c65c785c62778c006f3e78a6ede529ee97c6",
+      "original_triangles": 112490,
+      "rendered_triangles": 14055
+    },
+    "fl_knee_link.stl": {
+      "source_sha256": "310f410e2ed4a3d348c9218a2e3714210b66aced297ccba1f4b96270a2a3fa8c",
+      "original_triangles": 47640,
+      "rendered_triangles": 8000
+    },
+    "fr_foot_link.stl": {
+      "source_sha256": "1152803251c1d174898505e370f04450f1b286777ea655630bd922b4c17a278f",
+      "original_triangles": 12540,
+      "rendered_triangles": 7998
+    },
+    "fr_hip_pitch_link.stl": {
+      "source_sha256": "97d3ae8517149c4f92dbfc64f2b5f03a3652c1c14451c010a91b06bd55564068",
+      "original_triangles": 39278,
+      "rendered_triangles": 7999
+    },
+    "fr_hip_roll_link.stl": {
+      "source_sha256": "b7a34dca843945ab0d44db0f811558fc6304dba71fdc49a577d1f2f756072e49",
+      "original_triangles": 112490,
+      "rendered_triangles": 14022
+    },
+    "fr_knee_link.stl": {
+      "source_sha256": "0a7cb1fb01ef5a4bcafb74d1c2f29d822f9ee1f93e4cc67f78cca1d5bba1035a",
+      "original_triangles": 48300,
+      "rendered_triangles": 8000
+    },
+    "rl_foot_link.stl": {
+      "source_sha256": "db22c2a8beeb08e591e8cd6d593370c7b71df5c637ed133e35c1044756d7f9e8",
+      "original_triangles": 36342,
+      "rendered_triangles": 8000
+    },
+    "rl_hip_pitch_link.stl": {
+      "source_sha256": "9efc30530edfeec5a80321e20e4f7e4b693d02028c7748c1ad6f3fb9844d74aa",
+      "original_triangles": 38022,
+      "rendered_triangles": 8000
+    },
+    "rl_hip_roll_link.stl": {
+      "source_sha256": "d8402ff0ee7cbcde87a3a4a67c32a600418393aa4ee835eb4dcb78405ca7aced",
+      "original_triangles": 12736,
+      "rendered_triangles": 8000
+    },
+    "rl_knee_link.stl": {
+      "source_sha256": "0f60e655b22b81307d69447a0c6f4ed236a6686ba3f19eccb0d48a45ce8e1f5b",
+      "original_triangles": 44594,
+      "rendered_triangles": 8000
+    },
+    "rr_foot_link.stl": {
+      "source_sha256": "2e51e206ca203532de852f3e0b30f82bb67823e100e2cfb13b0c2909c10aecd3",
+      "original_triangles": 38488,
+      "rendered_triangles": 8000
+    },
+    "rr_hip_pitch_link.stl": {
+      "source_sha256": "1eb2f1e1da99e5b8d142b0b8575fe3dc65324b31b8298040a3056f0456598df6",
+      "original_triangles": 39214,
+      "rendered_triangles": 8000
+    },
+    "rr_hip_roll_link.stl": {
+      "source_sha256": "e1d9d13ebc1eb4bcff6ceadcb5129ccea4c4e3340adadf7bbb717f3353019251",
+      "original_triangles": 12736,
+      "rendered_triangles": 8000
+    },
+    "rr_knee_link.stl": {
+      "source_sha256": "00e8471588d28b9f7cb29253e7b80fe24abc292f3e557a43206814513c39cd3a",
+      "original_triangles": 45490,
+      "rendered_triangles": 8000
+    }
+  }
+}
