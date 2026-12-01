@@ -19,19 +19,32 @@ Choose your platform on [GitHub Releases](https://github.com/chengyangkj/PrimeBo
 2. Enter the robot's IP address and ROS Bridge WebSocket port, which defaults to `9090`.
 3. Select **Connect**. If ROS Bridge is reachable, the app opens the 3D view. If the connection fails and the robot needs ROS Bridge, follow the steps below.
 
-## Install ROS Bridge automatically over SSH
+## Connect with ROS Bridge
 
-The robot needs Ubuntu or Debian, ROS 2 installed under `/opt/ros/<distribution>`, Python 3, and a running systemd instance. Installing the package requires access to the configured ROS 2 APT repositories. SSH must be reachable from the app (default port `22`), and the login account needs sudo access or must be root.
+### Why ROS Bridge is needed
 
-1. On mobile or desktop, select **Connect**. If the connection fails, the app opens the SSH setup prompt. You can also save credentials in **Settings → SSH Settings** ahead of time.
-2. Enter the SSH username and port. Password authentication uses the login password for sudo as well. For key authentication, select an OpenSSH or PEM private key and supply the key passphrase and sudo password as needed.
-3. In the advanced settings, leave the ROS 2 distribution blank for automatic detection if only one is installed. The workspace defaults to `/robot/software/interface/setup.bash`. Enter the actual absolute path, or clear it if no workspace is needed. Set the ROS Domain ID to match the robot's ROS 2 nodes. The default is `0`.
-4. Select the install and start action. Verify the robot's SSH fingerprint on the first connection. The app displays the installation log and lets you copy it.
-5. The app checks whether it can connect after the service starts. Once it reports a successful connection, close the log and select **Connect** to open the 3D view.
+ROS Bridge runs on the robot and provides a WebSocket endpoint. PrimeBotCtrl uses it to read ROS 2 data such as joint positions, body pose, and battery status, and to send control commands. The app connects to the robot's IP address on port `9090` by default.
 
-The installer checks the port, installs `ros-<distribution>-rosbridge-suite` if needed, and starts and enables `primebot-rosbridge.service`. If an existing ROS Bridge is already listening on the selected port, it can be reused. Installation stops if another program is using that port.
+### Install automatically in the app
 
-To use the Web app, start ROS Bridge on the robot first. You can install it from the mobile or desktop app and then connect from the browser.
+When you select **Connect**, the app tries to use the existing ROS Bridge. If the connection fails, the mobile and desktop apps offer SSH setup. Enter an SSH account with sudo access and select **Install and start**. The app checks the port, installs ROS Bridge if needed, starts the service, enables it at boot, and retries the connection. It reuses a bridge already listening on that port and reports a conflict if another program is using it.
+
+Automatic installation requires an Ubuntu or Debian robot with ROS 2, the ROS 2 package repositories configured, and SSH and systemd running. The Web app connects to an existing bridge. Set it up from the mobile or desktop app, or install it manually.
+
+### Install manually on the robot
+
+Run these commands in a **terminal on the robot**. This example uses ROS 2 Humble. Replace `humble` with your robot's ROS 2 distribution if it differs.
+
+```bash
+sudo apt update
+sudo apt install ros-humble-rosbridge-suite
+source /opt/ros/humble/setup.bash
+# To load custom robot interfaces, uncomment the next line and check the path.
+# source /robot/software/interface/setup.bash
+ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:=9090 address:=0.0.0.0
+```
+
+If the robot uses a custom `ROS_DOMAIN_ID`, match the robot nodes' value before launching. Keep the terminal running, then enter the robot's IP address and port `9090` in the app and select **Connect**. This starts ROS Bridge in the foreground. Use the app installer if you want it to start at boot.
 
 ## Troubleshooting
 

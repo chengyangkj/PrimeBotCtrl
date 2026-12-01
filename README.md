@@ -19,25 +19,32 @@ PrimeBotCtrl 是一款面向 **Q1 和 T1** 的 ROS 2 机器人遥控 App。它�
 2. 打开 App，输入机器人的 IP 地址和 ROS Bridge WebSocket 端口。默认端口为 `9090`。
 3. 点击「连接」。已有可用的 ROS Bridge 时会直接进入 3D 主屏幕。如果连接失败且需要部署 Bridge，按下面的步骤安装。
 
-## 通过 SSH 自动安装 ROS Bridge
+## ROS Bridge 连接与安装
 
-### 机器人端要求
+### 为什么需要 ROS Bridge
 
-- 机器人运行 Ubuntu 或 Debian，已有 ROS 2，且对应的安装位于 `/opt/ros/<发行版>` 下。
-- 系统有 Python 3，正在运行 systemd。首次安装软件包时，机器人需要能够访问已配置的 ROS 2 APT 软件源。
-- 机器人已启用 SSH，App 能访问其 SSH 端口（默认 `22`）。用于登录的账号需要有 sudo 权限，或使用 root 账号。
+ROS Bridge 在机器人上提供 WebSocket 接口。PrimeBotCtrl 通过它读取 ROS 2 的关节、姿态和电池等数据，并发送遥控指令。App 默认连接机器人 IP 的 `9090` 端口。
 
-### 在 App 中操作
+### 在 App 内自动安装
 
-1. 输入机器人 IP 和 Bridge 端口，点击「连接」。连接失败后，手机或桌面 App 会提示配置 SSH。也可以提前在「设置 → SSH 配置」中保存凭据。
-2. 填写 SSH 用户名和端口。密码登录时，登录密码也会用于 sudo。私钥登录可选择 OpenSSH 或 PEM 私钥文件，按需填写私钥口令和 sudo 密码。
-3. 根据机器人环境修改高级设置。只有一个 ROS 2 发行版时可以留空让 App 识别。工作空间默认使用 `/robot/software/interface/setup.bash`，路径不同时填入实际的绝对路径，无需加载额外工作空间时可清空。ROS Domain ID 默认是 `0`，应与机器人的 ROS 2 节点一致。
-4. 点击「一键安装并启动」。首次连接时核对机器人的 SSH 指纹，再确认继续。安装进度显示在弹窗中，失败时可以复制日志。
-5. App 确认服务就绪后会尝试连接。如果弹窗提示已连接，关闭弹窗，再点击「连接」进入 3D 主屏幕。
+点击「连接」时，App 会先尝试使用现有的 ROS Bridge。连接失败后，手机和桌面版会提示配置 SSH。填写有 sudo 权限的 SSH 账号，点击「一键安装并启动」，App 就会到机器人上检查端口、按需安装 ROS Bridge、启动服务并设置开机自启，然后再次尝试连接。端口上已有 ROS Bridge 时会复用，被其他程序占用时会在日志里提示。
 
-安装器会检查目标端口，按需安装 `ros-<发行版>-rosbridge-suite`，并通过 `primebot-rosbridge.service` 启动服务和设置开机自启。端口上已有独立运行的 ROS Bridge 时会复用。端口被其他程序占用时会停止安装并提示。
+自动安装适用于已安装 ROS 2、配置 ROS 2 软件源并启用 SSH 和 systemd 的 Ubuntu 或 Debian 机器人。Web 版可连接已运行的 ROS Bridge，可用手机或桌面版安装，也可手动安装。
 
-Web 版需要先在机器人上启动 ROS Bridge。可以用手机或桌面 App 完成 SSH 安装，再回到浏览器连接。
+### 在机器人上手动安装
+
+在**机器人终端**执行下面的命令。示例使用 ROS 2 Humble，其他版本请把 `humble` 换成实际的发行版。
+
+```bash
+sudo apt update
+sudo apt install ros-humble-rosbridge-suite
+source /opt/ros/humble/setup.bash
+# 如需加载机器人自定义接口，取消下一行的注释并核对路径
+# source /robot/software/interface/setup.bash
+ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:=9090 address:=0.0.0.0
+```
+
+如果机器人用了自定义的 `ROS_DOMAIN_ID`，请在启动前把它设成与机器人节点相同的值。保持终端运行，然后在 App 中输入机器人 IP 和端口 `9090`，点击「连接」。这种手动启动方式在退出终端后需要重新启动，开机自启可使用 App 的安装方式。
 
 ## 常见问题
 
