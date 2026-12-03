@@ -265,7 +265,11 @@ void main() {
       );
       await globalSetting.init();
       for (final series in ['Q1', 'T1']) {
-        globalSetting.setRobotModel('auto');
+        // Legacy manual preferences must not override the connected robot.
+        await globalSetting.prefs.setString(
+          'robotModel',
+          series == 'Q1' ? 't1' : 'q1',
+        );
         final colors = RobotColorProvider();
         await colors.ready;
         tester.view.physicalSize = const Size(900, 460);
@@ -397,10 +401,12 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.tap(find.byKey(const ValueKey('robot-view-mode-toggle')));
         await tester.pump();
-        await tester.tap(find.byKey(const ValueKey('robot-model-menu')));
-        await tester.pumpAndSettle();
-        final editingKind = series == 'Q1' ? 't1' : 'q1';
-        await tester.tap(find.byKey(ValueKey('edit-$editingKind-colors')));
+        expect(find.byKey(const ValueKey('robot-model-menu')), findsNothing);
+        expect(find.byIcon(Icons.smart_toy_outlined), findsNothing);
+        final editingKind = series.toLowerCase();
+        await tester.tap(
+          find.byKey(const ValueKey('robot-color-editor-toggle')),
+        );
         for (
           var i = 0;
           i < 50 && find.byType(RobotColorEditor).evaluate().isEmpty;

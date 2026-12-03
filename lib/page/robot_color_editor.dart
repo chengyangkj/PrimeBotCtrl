@@ -61,8 +61,9 @@ RobotColorEditorController? showRobotColorEditor(
 }
 
 class RobotColorButton extends StatefulWidget {
-  const RobotColorButton({super.key, this.model});
+  const RobotColorButton({super.key, this.model, this.onOpen});
   final UrdfModel? model;
+  final VoidCallback? onOpen;
 
   @override
   State<RobotColorButton> createState() => _RobotColorButtonState();
@@ -71,8 +72,9 @@ class RobotColorButton extends StatefulWidget {
 class _RobotColorButtonState extends State<RobotColorButton> {
   RobotColorEditorController? _sheet;
 
-  void _open(RobotColorProvider provider) {
+  void _open() {
     if (_sheet != null) return;
+    widget.onOpen?.call();
     final sheet = showRobotColorEditor(context, widget.model!);
     if (sheet == null) return;
     _sheet = sheet;
@@ -110,9 +112,7 @@ class _RobotColorButtonState extends State<RobotColorButton> {
         iconSize: 20,
       ),
       icon: const Icon(Icons.palette_outlined),
-      onPressed: provider == null || widget.model == null
-          ? null
-          : () => _open(provider),
+      onPressed: provider == null || widget.model == null ? null : _open,
     );
   }
 }

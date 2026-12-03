@@ -6,7 +6,7 @@ PrimeBotCtrl is a ROS 2 controller for **Q1 and T1** robots. It combines a live 
 
 ## Features
 
-- **Live 3D view.** The app selects the Q1 or T1 model automatically, with a manual override. The model follows joint and body telemetry. Drag to orbit and pinch or scroll to zoom. Water ripples change with movement and estimated contact with the ground.
+- **Live 3D view.** The app selects the Q1 or T1 model automatically. A dedicated color button edits the current robot and saves appearance preferences. The model follows joint and body telemetry, with fixed follow and free camera modes. Drag to orbit and pinch or scroll to zoom. Snow and lunar ground deform under the robot's feet.
 - **Remote control.** Use the left joystick to move and the right joystick to turn. Select “+” beside the right joystick to see more actions. Tap the same action again within three seconds to confirm. Hold the red damping button for one second to activate it.
 - **Telemetry and perception.** View battery level, voltage, current, and velocity. Obstacle point clouds and compressed camera images depend on the topics available on the robot.
 - **Appearance.** The theme button cycles through system, dark, and light modes. The app remembers the selection.

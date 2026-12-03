@@ -391,12 +391,10 @@ class Setting {
     prefs.setString('robotPort', port);
   }
 
-  String get robotModel => prefs.getString('robotModel') ?? 'auto';
   String get obstacleTopic =>
       prefs.getString('obstacleTopic') ?? '/filtered_2d_point_cloud';
   Future<bool> setObstacleTopic(String topic) =>
       prefs.setString('obstacleTopic', topic.trim());
-  void setRobotModel(String model) => prefs.setString('robotModel', model);
 }
 
 Setting globalSetting = Setting();

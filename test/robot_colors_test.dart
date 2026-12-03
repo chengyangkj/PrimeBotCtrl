@@ -10,7 +10,7 @@ import 'package:ros_flutter_gui_app/basic/urdf_model.dart';
 import 'package:ros_flutter_gui_app/basic/joint_telemetry.dart';
 import 'package:ros_flutter_gui_app/display/urdf_three_scene.dart';
 import 'package:ros_flutter_gui_app/page/urdf_viewer.dart';
-import 'package:ros_flutter_gui_app/page/robot_model_menu.dart';
+import 'package:ros_flutter_gui_app/page/robot_color_editor.dart';
 import 'package:ros_flutter_gui_app/provider/robot_color_provider.dart';
 
 UrdfModel _model([String name = 'q1-test']) => UrdfModel.parse(
@@ -71,40 +71,53 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'robot menu separates model selection from its right-side color action',
+    'standalone color button waits for the current model and opens its editor',
     (tester) async {
-      String? selected, edited;
-      await tester.pumpWidget(
-        MaterialApp(
+      SharedPreferences.setMockInitialValues({});
+      final provider = RobotColorProvider();
+      await provider.ready;
+      var opened = 0;
+      Widget page(UrdfModel? model) => ChangeNotifierProvider.value(
+        value: provider,
+        child: MaterialApp(
           home: Scaffold(
             body: Align(
               alignment: Alignment.topRight,
-              child: RobotModelMenu(
-                selection: 'q1',
-                onSelected: (value) => selected = value,
-                onEditColors: (value) => edited = value,
-              ),
+              child: RobotColorButton(model: model, onOpen: () => opened++),
             ),
           ),
         ),
       );
-      final menu = find.byKey(const ValueKey('robot-model-menu'));
-      expect(find.byIcon(Icons.smart_toy_outlined), findsOneWidget);
-      await tester.tap(menu);
+      await tester.pumpWidget(page(null));
+      final button = find.byKey(const ValueKey('robot-color-editor-toggle'));
+      expect(tester.widget<IconButton>(button).onPressed, isNull);
+      final model = _model();
+      await tester.pumpWidget(page(model));
+      expect(find.byType(PopupMenuButton<String>), findsNothing);
+      await tester.tap(button);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('T1'));
-      await tester.pumpAndSettle();
-      expect(selected, 't1');
-      expect(edited, isNull);
-      selected = null;
-      await tester.tap(menu);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('edit-q1-colors')));
-      await tester.pumpAndSettle();
-      expect(edited, 'q1');
-      expect(selected, isNull);
+      expect(opened, 1);
+      expect(
+        tester.widget<RobotColorEditor>(find.byType(RobotColorEditor)).model,
+        same(model),
+      );
       expect(find.text('Q1'), findsNothing);
+      expect(find.text('T1'), findsNothing);
+      await tester.tap(find.byTooltip('Cancel editing'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RobotColorEditor), findsNothing);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ocean'));
+      await tester.pumpAndSettle();
+      expect(provider.colors.parts.values, everyElement(0x2563a6));
+      await tester.pumpWidget(page(_model('t1-test')));
+      await tester.pumpAndSettle();
+      expect(find.byType(RobotColorEditor), findsNothing);
+      expect(provider.colors.parts, isEmpty);
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      provider.dispose();
     },
   );
 
