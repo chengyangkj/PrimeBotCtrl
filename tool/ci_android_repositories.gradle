@@ -1,0 +1,21 @@
+// CI only: prefer Google's Maven Central mirror before rate-limited endpoints.
+// beforeSettings also covers Flutter's included Gradle build.
+def centralMirror = "https://maven-central.storage-download.googleapis.com/maven2"
+
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories.maven {
+        name = "MavenCentralGoogleMirror"
+        url = uri(centralMirror)
+    }
+    settings.dependencyResolutionManagement.repositories.maven {
+        name = "MavenCentralGoogleMirror"
+        url = uri(centralMirror)
+    }
+}
+
+gradle.beforeProject { project ->
+    project.buildscript.repositories.maven {
+        name = "MavenCentralGoogleMirror"
+        url = uri(centralMirror)
+    }
+}

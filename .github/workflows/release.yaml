@@ -49,6 +49,12 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - name: Configure CI dependency mirror
+        if: matrix.platform == 'android'
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp tool/ci_android_repositories.gradle "$HOME/.gradle/init.d/primebot-ci.gradle"
+
       - name: Set up Android SDK
         if: matrix.platform == 'android'
         uses: android-actions/setup-android@v3
@@ -72,7 +78,7 @@ jobs:
       - name: Build Android APK
         if: matrix.platform == 'android'
         run: |
-          flutter build apk --release --no-pub
+          bash tool/ci_android_build.sh
           cp build/app/outputs/flutter-apk/app-release.apk "$RELEASE_ASSET"
 
       - name: Build Windows bundle
