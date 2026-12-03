@@ -277,7 +277,7 @@ void main() {
   );
 
   test(
-    'upper and lower joint topics merge by name without Get calls',
+    'HAL replaces the upper body pose without Get calls',
     () async {
       expect(await channel.connect('ws://127.0.0.1:${server.port}'), true);
       await waitUntil(
@@ -288,8 +288,8 @@ void main() {
           'op': 'publish',
           'topic': '/upper_body_joint_states',
           'msg': {
-            'name': ['left_elbow_joint'],
-            'position': [0.9],
+            'name': ['left_elbow_joint', 'right_elbow_joint'],
+            'position': [0.9, 0.6],
           },
         }),
       );
@@ -307,7 +307,8 @@ void main() {
         }),
       );
       await waitUntil(() => channel.joints.positions['leftknee'] == 0.7);
-      expect(channel.joints.positions['leftelbow'], 0.9);
+      expect(channel.joints.positions['leftelbow'], 1.2);
+      expect(channel.joints.positions.containsKey('rightelbow'), false);
       await Future<void>.delayed(const Duration(milliseconds: 500));
       expect(messages.where((m) => m['op'] == 'call_service'), isEmpty);
     },

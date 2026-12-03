@@ -117,7 +117,7 @@ void main() {
     }
   });
   testWidgets(
-    'joint names, units, priority and per-joint expiry preserve valid feedback',
+    'HAL owns the whole pose until its feedback expires',
     (tester) async {
       var now = DateTime(2026);
       final joints = JointTelemetry(now: () => now);
@@ -126,22 +126,26 @@ void main() {
           {'name': 'FL_HIP_ROLL_Joint', 'position': 0.25},
           {'name': 'bad', 'position': double.nan},
         ],
-      }, priority: 3);
+      }, fromHal: true);
+      now = now.add(const Duration(milliseconds: 500));
       joints.receive({
         'name': ['fl_hip_roll_joint', 'left_elbow_joint'],
         'position': [1.0, 1.5],
-      }, priority: 1);
+      });
       await tester.pump(const Duration(milliseconds: 33));
       expect(joints.positions['flhiproll'], 0.25);
-      expect(joints.positions['leftelbow'], 1.5);
+      expect(joints.positions.containsKey('leftelbow'), false);
       expect(joints.positions.containsKey('bad'), false);
-      now = now.add(JointTelemetry.expiry);
+      now = now.add(const Duration(milliseconds: 1500));
+      expect(joints.positions['flhiproll'], 1.0);
+      expect(joints.positions['leftelbow'], 1.5);
+      now = now.add(const Duration(milliseconds: 500));
       expect(joints.liveNames, isEmpty);
-      expect(joints.positions['flhiproll'], 0.25);
+      expect(joints.positions['flhiproll'], 1.0);
       joints.receive({
         'name': ['fl_hip_roll_joint'],
         'position': [0.5],
-      }, priority: 1);
+      });
       expect(joints.positions['flhiproll'], 0.5);
       joints.clear();
       expect(joints.positions, isEmpty);

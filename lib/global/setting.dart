@@ -190,7 +190,7 @@ class Setting {
       } catch (e) {
         print('Error loading gamepad mapping: $e');
         // 如果加载失败，使用默认映射
-        resetGamepadMapping();
+        await _resetGamepadMapping();
       }
     }
   }
@@ -204,7 +204,7 @@ class Setting {
     );
   }
 
-  Future<void> saveGamepadMapping() async {
+  Future<void> _saveGamepadMapping() async {
     // 将默认映射保存到配置中
     final mapping = {
       'axisMapping': axisMapping.map(
@@ -224,11 +224,10 @@ class Setting {
         }),
       ),
     };
-    print(jsonEncode(mapping));
     await prefs.setString('gamepadMapping', jsonEncode(mapping));
   }
 
-  Future<void> resetGamepadMapping() async {
+  Future<void> _resetGamepadMapping() async {
     axisMapping.clear();
     buttonMapping.clear();
 
@@ -284,27 +283,7 @@ class Setting {
       ),
     });
 
-    // 将默认映射保存到配置中
-    final mapping = {
-      'axisMapping': axisMapping.map(
-        (key, value) => MapEntry(key, {
-          'keyName': value.keyName.toString(),
-          'maxValue': value.maxValue,
-          'minValue': value.minValue,
-          'reverse': value.reverse,
-        }),
-      ),
-      'buttonMapping': buttonMapping.map(
-        (key, value) => MapEntry(key, {
-          'keyName': value.keyName.toString(),
-          'maxValue': value.maxValue,
-          'minValue': value.minValue,
-          'reverse': value.reverse,
-        }),
-      ),
-    };
-
-    await prefs.setString('gamepadMapping', jsonEncode(mapping));
+    await _saveGamepadMapping();
   }
 
   Future<void> _initializeDefaults() async {
@@ -319,24 +298,6 @@ class Setting {
         await prefs.setString(entry.key, entry.value);
       }
     }
-    if (!prefs.containsKey('imageWidth')) {
-      await prefs.setDouble('imageWidth', 640);
-    }
-    if (!prefs.containsKey('imageHeight')) {
-      await prefs.setDouble('imageHeight', 480);
-    }
-  }
-
-  SharedPreferences get config {
-    return prefs;
-  }
-
-  double get imageWidth {
-    return prefs.getDouble("imageWidth") ?? 640;
-  }
-
-  double get imageHeight {
-    return prefs.getDouble("imageHeight") ?? 480;
   }
 
   String get robotIp {
@@ -365,6 +326,26 @@ class Setting {
     return prefs.getString("robotPort") ?? "9090";
   }
 
+  static const _robotConnectionHistoryKey = 'robotConnectionHistory';
+
+  List<Uri> get robotConnectionHistory => [
+    for (final value in prefs.getStringList(_robotConnectionHistoryKey) ?? [])
+      if (Uri.tryParse(value) case final Uri endpoint
+          when endpoint.scheme == 'ws' &&
+              endpoint.host.isNotEmpty &&
+              endpoint.hasPort &&
+              endpoint.port >= 1 &&
+              endpoint.port <= 65535)
+        endpoint,
+  ];
+
+  Future<bool> rememberRobotConnection(Uri endpoint) =>
+      prefs.setStringList(_robotConnectionHistoryKey, [
+        endpoint.toString(),
+        for (final previous in robotConnectionHistory)
+          if (previous != endpoint) previous.toString(),
+      ]);
+
   String get bmsTopic => prefs.getString('BmsTopic') ?? '/aima/hal/bms/state';
 
   void setBmsTopic(String topic) {
@@ -377,10 +358,6 @@ class Setting {
 
   void setBatteryTopic(String topic) {
     prefs.setString('BatteryTopic', topic);
-  }
-
-  String getConfig(String key) {
-    return prefs.getString(key) ?? "";
   }
 
   Future<void> _migrateOdometryTopic() async {
@@ -403,14 +380,6 @@ class Setting {
   // 添加图像设置方法
   Future<void> setCompressedImageTopic(String topic) async {
     await prefs.setString('compressedImageTopic', topic.trim());
-  }
-
-  void setImageWidth(double width) {
-    prefs.setDouble('imageWidth', width);
-  }
-
-  void setImageHeight(double height) {
-    prefs.setDouble('imageHeight', height);
   }
 
   // 基本设置相关方法

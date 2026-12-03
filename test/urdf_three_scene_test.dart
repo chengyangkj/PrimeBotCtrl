@@ -5,35 +5,187 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ros_flutter_gui_app/basic/urdf_model.dart';
 import 'package:ros_flutter_gui_app/basic/body_posture.dart';
 import 'package:ros_flutter_gui_app/basic/surface_motion.dart';
-import 'package:ros_flutter_gui_app/display/robot_water.dart';
+import 'package:ros_flutter_gui_app/display/robot_surface.dart';
 import 'package:ros_flutter_gui_app/display/urdf_three_scene.dart';
 import 'package:vector_math/vector_math_64.dart' as vm;
+import 'package:three_js/three_js.dart' as three;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('resting ripples keep their centers despite velocity noise and yaw', () {
+  test('dashboard skyline is visible from default front and rear views', () {
     final scene = UrdfThreeScene(
       UrdfModel.parse('<robot name="test"><link name="root"/></robot>'),
     );
     addTearDown(scene.dispose);
-    scene.water.contacts = [const WaterContact(0.2, -0.3, 0.1, 0.05)];
+    expect(scene.yaw, pi);
+    expect(scene.pitch, 0.05);
+    final positions = scene.floor.geometry!.getAttributeFromString('position');
+    expect(positions.count, 161 * 161);
+    expect(positions.getX(0).abs(), 12.0);
+    expect(positions.getZ(0), 0.0);
+    final bias = scene.skyMaterial.uniforms['uHorizonBias']['value'] as double;
+    for (final yaw in [0.0, pi]) {
+      scene.yaw = yaw;
+      scene.updateCamera(width: 900, height: 500);
+      scene.camera.updateMatrixWorld(true);
+      final horizontal = sqrt(1 - bias * bias);
+      final horizon = three.Vector3(
+        scene.camera.position.x - cos(yaw) * horizontal * 10,
+        scene.camera.position.y - sin(yaw) * horizontal * 10,
+        scene.camera.position.z - bias * 10,
+      )..project(scene.camera);
+      expect(horizon.y, inExclusiveRange(-1.0, 1.0));
+    }
+    scene.setDark(false);
+    expect(scene.skyMaterial.uniforms['uDark']['value'], 0.0);
+    expect(scene.floorMaterial.uniforms['uDark']['value'], 0.0);
+  });
+  test('stationary ground does not travel despite velocity noise and yaw', () {
+    final scene = UrdfThreeScene(
+      UrdfModel.parse('<robot name="test"><link name="root"/></robot>'),
+    );
+    addTearDown(scene.dispose);
+    scene.surface.contacts = [const SurfaceContact(0.2, -0.3, 0.1, 0.05)];
     scene.updateVelocity(const SurfaceVelocity(0.02, -0.01));
     for (var i = 0; i < 50; i++) {
       scene.bodyYaw = i * 0.1;
       scene.animate(0.1);
     }
-    expect(scene.water.travel.x, 0);
-    expect(scene.water.travel.y, 0);
-    for (var i = 0; i < scene.water.life.length; i++) {
-      if (scene.water.life[i].y == 0) continue;
-      expect(scene.water.ripples[i].x, closeTo(0.2, 1e-6));
-      expect(scene.water.ripples[i].y, closeTo(-0.3, 1e-6));
-    }
+    expect(scene.surface.travel.x, 0);
+    expect(scene.surface.travel.y, 0);
+    expect(scene.floorMaterial.uniforms['uMotion']['value'], 0.0);
     scene.updateVelocity(const SurfaceVelocity(0, 0));
     scene.animate(0.1);
-    expect(scene.water.travel.x, 0);
-    expect(scene.water.travel.y, 0);
+    expect(scene.surface.travel.x, 0);
+    expect(scene.surface.travel.y, 0);
   });
+  test('stopping keeps the ground position while footsteps recover', () {
+    final scene = UrdfThreeScene(
+      UrdfModel.parse('<robot name="test"><link name="root"/></robot>'),
+    );
+    addTearDown(scene.dispose);
+    scene.surface.contacts = [const SurfaceContact(0, 0, 0.1, 0.05)];
+    scene.updateVelocity(const SurfaceVelocity(0.4, 0));
+    scene.animate(0.1);
+    expect(scene.floorMaterial.uniforms['uMotion']['value'], 1.0);
+    final travel = scene.surface.travel.clone();
+    scene.updateVelocity(const SurfaceVelocity(0, 0));
+    expect(scene.floorMaterial.uniforms['uMotion']['value'], 0.0);
+    for (var i = 0; i < 20; i++) {
+      scene.animate(0.1);
+    }
+    expect(scene.surface.travel, travel);
+    scene.updateVelocity(const SurfaceVelocity(0, 0.4));
+    scene.animate(0.1);
+    expect(scene.floorMaterial.uniforms['uMotion']['value'], 1.0);
+  });
+  test(
+    'theme switching releases old textures and preserves panorama edge wrapping',
+    () async {
+      final scene = UrdfThreeScene(
+        UrdfModel.parse('<robot name="test"><link name="root"/></robot>'),
+      );
+      addTearDown(scene.dispose);
+      await scene.loadEnvironment();
+      final moon =
+          scene.skyMaterial.uniforms['uMoonPanorama']['value'] as three.Texture;
+      final soil =
+          scene.floorMaterial.uniforms['uMoonSoil']['value'] as three.Texture;
+      expect(moon.wrapT, three.ClampToEdgeWrapping);
+      expect(soil.wrapT, three.RepeatWrapping);
+      var moonReleased = false, soilReleased = false;
+      moon.addEventListener('dispose', (_) => moonReleased = true);
+      soil.addEventListener('dispose', (_) => soilReleased = true);
+      scene.setDark(false);
+      expect(moonReleased, true);
+      expect(soilReleased, true);
+      expect(scene.skyMaterial.uniforms['uMoonPanorama']['value'], isNull);
+      expect(scene.floorMaterial.uniforms['uMoonSoil']['value'], isNull);
+      await scene.loadEnvironment();
+      final snow =
+          scene.skyMaterial.uniforms['uSnowPanorama']['value'] as three.Texture;
+      expect(snow.wrapS, three.RepeatWrapping);
+      expect(snow.wrapT, three.ClampToEdgeWrapping);
+      final snowSoil =
+          scene.floorMaterial.uniforms['uSnowSoil']['value'] as three.Texture;
+      final snowNormal =
+          scene.floorMaterial.uniforms['uSnowNormal']['value'] as three.Texture;
+      expect(snowSoil.wrapT, three.RepeatWrapping);
+      expect(snowNormal.wrapT, three.RepeatWrapping);
+      var snowSoilReleased = false, snowNormalReleased = false;
+      snowSoil.addEventListener('dispose', (_) => snowSoilReleased = true);
+      snowNormal.addEventListener('dispose', (_) => snowNormalReleased = true);
+      var snowReleased = false;
+      snow.addEventListener('dispose', (_) => snowReleased = true);
+      scene.setDark(true);
+      scene.setDark(false);
+      scene.setDark(true);
+      await scene.loadEnvironment();
+      expect(snowReleased, true);
+      expect(snowSoilReleased, true);
+      expect(snowNormalReleased, true);
+      expect(scene.floorMaterial.uniforms['uSnowSoil']['value'], isNull);
+      expect(scene.floorMaterial.uniforms['uSnowNormal']['value'], isNull);
+      expect(scene.skyMaterial.uniforms['uSnowPanorama']['value'], isNull);
+      expect(scene.skyMaterial.uniforms['uHasMoonPanorama']['value'], 1.0);
+    },
+  );
+
+  test(
+    'fixed camera tracks robot heading through the shortest smooth turn',
+    () {
+      final scene = UrdfThreeScene(
+        UrdfModel.parse('<robot name="test"><link name="root"/></robot>'),
+      );
+      addTearDown(scene.dispose);
+      scene.setFixedView(true);
+      scene.bodyYaw = pi - 0.05;
+      scene.yaw = -0.1;
+      final previous = scene.yaw;
+      scene.animate(0.016);
+      expect((scene.yaw - previous).abs(), lessThan(0.1));
+      for (var i = 0; i < 100; i++) {
+        scene.animate(0.016);
+      }
+      final difference = scene.yaw - scene.bodyYaw - pi;
+      expect(atan2(sin(difference), cos(difference)), closeTo(0, 0.0001));
+    },
+  );
+
+  test('footsteps stay on traveled ground and recover after stopping', () {
+    final scene = UrdfThreeScene(
+      UrdfModel.parse('<robot name="test"><link name="root"/></robot>'),
+    );
+    addTearDown(scene.dispose);
+    scene.surface.contacts = [
+      const SurfaceContact(0, 0.2, 0.08, 0.05, key: 'left'),
+    ];
+    scene.animate(0);
+    scene.updateVelocity(const SurfaceVelocity(1, 0));
+    scene.animate(0.1);
+    scene.animate(0.1);
+    scene.animate(0.1);
+    expect(scene.surface.trailLife.first, 1);
+    final footprint = scene.surface.trailUniforms.first.clone();
+    scene.updateVelocity(const SurfaceVelocity(-1, 0));
+    scene.animate(0.1);
+    expect(scene.surface.trailUniforms.first.x, footprint.x);
+    expect(scene.surface.trailUniforms.first.y, footprint.y);
+    scene.bodyYaw = pi / 2;
+    scene.updateVelocity(const SurfaceVelocity(1, 0));
+    scene.animate(0.1);
+    expect(scene.surface.trailUniforms.first.x, footprint.x);
+    expect(scene.surface.trailUniforms.first.y, footprint.y);
+    scene.updateVelocity(const SurfaceVelocity(0, 0));
+    final travel = scene.surface.travel.clone();
+    for (var i = 0; i < 45; i++) {
+      scene.animate(0.1);
+    }
+    expect(scene.surface.travel, travel);
+    expect(scene.surface.trailLife, everyElement(0));
+    expect(scene.surface.contactUniforms.first.z, greaterThan(0));
+  });
+
   test(
     'surface moves backwards relative to walking without moving the robot or camera',
     () {
@@ -41,31 +193,30 @@ void main() {
         UrdfModel.parse('<robot name="test"><link name="root"/></robot>'),
       );
       addTearDown(scene.dispose);
-      scene.water.contacts = [const WaterContact(0, 0, 0.1, 0.05)];
+      scene.surface.contacts = [const SurfaceContact(0, 0, 0.1, 0.05)];
       final robot = scene.robot.matrix.storage.toList();
       final camera = scene.camera.position.storage.toList();
       scene.updateVelocity(const SurfaceVelocity(1, 0));
       for (var i = 0; i < 3; i++) {
         scene.animate(0.1);
       }
-      expect(scene.water.travel.x, closeTo(0.3, 1e-6));
-      expect(scene.water.ripples.first.x - scene.water.travel.x, lessThan(0));
+      expect(scene.surface.travel.x, closeTo(0.3, 1e-6));
       scene.updateVelocity(const SurfaceVelocity(-1, 0));
       scene.animate(0.1);
-      expect(scene.water.travel.x, closeTo(0.2, 1e-6));
+      expect(scene.surface.travel.x, closeTo(0.2, 1e-6));
       scene.bodyYaw = pi / 2;
       scene.updateVelocity(const SurfaceVelocity(1, 0));
       scene.animate(0.1);
-      expect(scene.water.travel.y, closeTo(0.1, 1e-6));
+      expect(scene.surface.travel.y, closeTo(0.1, 1e-6));
       scene.updateVelocity(const SurfaceVelocity(0, 0));
       scene.animate(0.1);
-      expect(scene.water.travel.y, closeTo(0.1, 1e-6));
+      expect(scene.surface.travel.y, closeTo(0.1, 1e-6));
       expect(scene.robot.matrix.storage.toList(), robot);
       expect(scene.camera.position.storage.toList(), camera);
     },
   );
   test(
-    'contact-sized ripples grow when folded legs bring the body onto water',
+    'contact indentation footprint grows when folded legs bring the body onto the plane',
     () {
       final model = UrdfModel.parse(
         '''<robot name="contact"><link name="body"><visual>
@@ -94,15 +245,15 @@ void main() {
       );
       final scene = UrdfThreeScene(model);
       addTearDown(scene.dispose);
-      final foot = scene.water.contacts.single;
+      final foot = scene.surface.contacts.single;
       scene.updatePose({'leg': 1.2});
-      final body = scene.water.contacts.single;
+      final body = scene.surface.contacts.single;
       expect(body.rx * body.ry, greaterThan(foot.rx * foot.ry * 10));
       expect(scene.floor.position.z, 0);
     },
   );
   test(
-    'recreated digital twin retains app origin and water stays fixed',
+    'recreated digital twin retains app origin and plane stays fixed',
     () async {
       final model = await UrdfModel.load('q1');
       final telemetry = BodyPostureTelemetry();
@@ -314,12 +465,13 @@ void main() {
       expect(scene.pointCloud.geometry!.drawRange['count'], 1);
       scene.updateCloud(const []);
       expect(scene.pointCloud.geometry!.drawRange['count'], 0);
-      final oldTime = scene.floorMaterial.uniforms['uTime']['value'];
+      final oldTime = scene.skyMaterial.uniforms['uTime']['value'];
       scene.animate(0.016, reducedMotion: true);
-      expect(scene.floorMaterial.uniforms['uTime']['value'], oldTime);
+      expect(scene.skyMaterial.uniforms['uTime']['value'], oldTime);
+      scene.updateVelocity(const SurfaceVelocity(0.4, 0));
       scene.animate(0.016);
       expect(
-        scene.floorMaterial.uniforms['uTime']['value'],
+        scene.skyMaterial.uniforms['uTime']['value'],
         greaterThan(oldTime),
       );
     },

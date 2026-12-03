@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+      - 'V*'
 
 permissions:
   contents: read
@@ -24,9 +25,6 @@ jobs:
           - platform: android
             runner: ubuntu-24.04
             asset: PrimeBotCtrl-android.apk
-          - platform: linux
-            runner: ubuntu-24.04
-            asset: PrimeBotCtrl-linux-x64.tar.gz
           - platform: windows
             runner: windows-2022
             asset: PrimeBotCtrl-windows-x64.zip
@@ -51,15 +49,13 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - name: Set up Android SDK
+        if: matrix.platform == 'android'
+        uses: android-actions/setup-android@v3
+
       - name: Install Android SDK packages
         if: matrix.platform == 'android'
         run: sdkmanager 'platforms;android-36' 'cmake;3.31.4' 'ndk;28.2.13676358'
-
-      - name: Install Linux build dependencies
-        if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev libegl-dev libopengl-dev
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -76,12 +72,6 @@ jobs:
         run: |
           flutter build apk --release --no-pub
           cp build/app/outputs/flutter-apk/app-release.apk "$RELEASE_ASSET"
-
-      - name: Build Linux bundle
-        if: matrix.platform == 'linux'
-        run: |
-          flutter build linux --release --no-pub
-          tar -czf "$RELEASE_ASSET" -C build/linux/x64/release/bundle .
 
       - name: Build Windows bundle
         if: matrix.platform == 'windows'
@@ -133,7 +123,6 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             release-assets/PrimeBotCtrl-android.apk
-            release-assets/PrimeBotCtrl-linux-x64.tar.gz
             release-assets/PrimeBotCtrl-windows-x64.zip
             release-assets/PrimeBotCtrl-macos.zip
             release-assets/PrimeBotCtrl-web.tar.gz

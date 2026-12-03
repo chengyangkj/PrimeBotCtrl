@@ -31,6 +31,8 @@ ROS Bridge 在机器人上提供 WebSocket 接口。PrimeBotCtrl 通过它读取
 
 自动安装适用于已安装 ROS 2、配置 ROS 2 软件源并启用 SSH 和 systemd 的 Ubuntu 或 Debian 机器人。Web 版可连接已运行的 ROS Bridge，可用手机或桌面版安装，也可手动安装。
 
+启动脚本会以服务用户身份加载 `$HOME/.bashrc`，再加载所选 ROS 2 和接口工作空间。厂商通过 `.bashrc` 设置的 DDS 等环境会随每次服务启动重新加载，安装器不手动指定 DDS 配置文件路径。
+
 ### 在机器人上手动安装
 
 在**机器人终端**执行下面的命令。示例使用 ROS 2 Humble，其他版本请把 `humble` 换成实际的发行版。
@@ -54,6 +56,7 @@ ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:=9090 address:=
 | SSH 登录或 sudo 失败 | 检查 SSH 账号、端口及认证方式。私钥口令用于解锁私钥，sudo 密码用于安装软件包和配置服务。 |
 | 找不到 ROS 2 或安装失败 | 在安装日志里确认 ROS 2 发行版、APT 源、机器人联网情况以及工作空间路径。装有多个 ROS 2 版本时，在高级设置中明确指定发行版。 |
 | Bridge 已连接，但没有关节、状态或相机数据 | 确认相关 ROS 2 节点已启动，Bridge 加载了正确的接口工作空间，并使用相同的 ROS Domain ID。再核对 App 设置中的话题名称。 |
+| 3D 模型只有上半身在动 | 如果机器人只发布 `/upper_body_joint_states`，需要在小脑板上启用 HAL 的 ROS 2 话题后端。[配置步骤](doc/robot_3d.md#启用-hal-关节反馈) |
 
 如果安装器已创建服务，可以在机器人终端查看其状态和最近 50 行日志。
 
@@ -73,6 +76,10 @@ flutter run
 
 Android 构建还需要 SDK CMake 3.31.4 和 NDK 28.2.13676358。更多细节见 [3D 显示与 Android 构建说明](doc/robot_3d.md)、[机器人姿态话题](doc/robot_pose_topics.md)和[动作接口](doc/mc_actions.md)。
 
-## 来源与许可
+## 致谢与免责声明
 
-PrimeBotCtrl 基于 [ROS Flutter GUI App](https://github.com/chengyangkj/ROS_Flutter_Gui_App) 改造，感谢[原项目贡献者](https://github.com/chengyangkj/ROS_Flutter_Gui_App/graphs/contributors)，包括 [ncnynl](https://github.com/ncnynl)。项目沿用 [CC BY-NC-SA 4.0 许可证](LICENSE)。
+感谢启元（QyroTech）公开 Q1 SDK 和相关资料。PrimeBotCtrl 的机器人通信、状态读取和控制功能均基于启元官方 SDK 提供的接口进行二次开发。[启元官方 Q1 SDK](https://github.com/QyroTech/qyro-q1-sdk/tree/main)
+
+PrimeBotCtrl 是独立维护的第三方开源项目，与启元没有官方隶属、合作或背书关系。软件按现状提供，兼容性会随机器人型号、固件版本和配置而变化。请遵循厂商的操作规范，在受控环境中验证连接与动作后再投入使用。在适用法律允许的范围内，项目维护者不承担因使用本软件或修改机器人配置而产生的损失或损害。
+
+应用框架沿用 [ROS Flutter GUI App](https://github.com/chengyangkj/ROS_Flutter_Gui_App)，感谢[上游贡献者](https://github.com/chengyangkj/ROS_Flutter_Gui_App/graphs/contributors)。项目采用 [CC BY-NC-SA 4.0 许可证](LICENSE)。

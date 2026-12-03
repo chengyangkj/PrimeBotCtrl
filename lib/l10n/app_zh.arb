@@ -5,6 +5,7 @@
   "connect_robot": "连接机器人",
   "ip_address": "primeBot IP",
   "port_settings": "设置端口",
+  "robot_connection_history": "连接历史",
   "connecting": "正在连接…",
   "advanced_settings": "高级设置",
   "bridge_install_title": "自动安装ROS bridge",
@@ -25,8 +26,6 @@
   "edit": "编辑",
   "config_saved": "设置已保存，重启应用后生效",
   "ok": "确定",
-  "image_width": "图像宽度",
-  "image_height": "图像高度",
   "confirm_change": "确认切换",
   "portrait": "竖屏",
   "landscape": "横屏",
@@ -98,5 +97,9 @@
   "battery_details": "电池详情",
   "battery_capacity": "剩余容量",
   "battery_cycles": "循环次数",
-  "battery_current_hint": "电流：正值充电，负值放电"
+  "battery_current_hint": "电流：正值充电，负值放电",
+  "battery_charging": "充电中",
+  "battery_discharging": "放电中",
+  "battery_not_charging": "未充电",
+  "battery_full": "已充满"
 }

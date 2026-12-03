@@ -8,6 +8,11 @@ import 'package:ros_flutter_gui_app/provider/ros_channel.dart';
 import 'damping_button.dart';
 import 'control_style.dart';
 import 'app_theme_button.dart';
+import 'robot_color_editor.dart';
+import 'robot_scene_loading.dart';
+import 'robot_model_menu.dart';
+import 'robot_view_mode_button.dart';
+import '../provider/robot_color_provider.dart';
 import 'control_toast.dart';
 import 'gamepad_widget.dart';
 import 'mc_action_menu.dart';
@@ -25,7 +30,7 @@ class _RobotMainPageState extends State<RobotMainPage>
     with WidgetsBindingObserver {
   RosChannel? _channel;
   String _selection = 'auto';
-  bool _cloud = true, _foreground = true;
+  bool _foreground = true, _fixedView = true;
   @override
   void initState() {
     super.initState();
@@ -34,7 +39,7 @@ class _RobotMainPageState extends State<RobotMainPage>
 
   void _updateCloud() => unawaited(
     _channel?.setPointCloudEnabled(
-          _cloud && _foreground && ModalRoute.of(context)?.isCurrent != false,
+          _foreground && ModalRoute.of(context)?.isCurrent != false,
         ) ??
         Future<void>.value(),
   );
@@ -46,6 +51,45 @@ class _RobotMainPageState extends State<RobotMainPage>
   }
 
   final _models = <String, Future<UrdfModel>>{};
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  Future<UrdfModel> _loadModel(String kind) =>
+      _models.putIfAbsent(kind, () async {
+        debugPrint('Robot 3D: loading $kind model');
+        final model = await UrdfModel.load(
+          kind,
+        ).timeout(const Duration(seconds: 30));
+        debugPrint('Robot 3D: $kind model loaded');
+        return model;
+      });
+  RobotColorEditorController? _colorSheet;
+
+  void _selectModel(String kind) {
+    _colorSheet?.close();
+    _channel!.remote.stop();
+    globalSetting.setRobotModel(kind);
+    setState(() => _selection = kind);
+  }
+
+  Future<void> _editColors(String kind) async {
+    final previous = _colorSheet;
+    previous?.close();
+    if (previous != null) await previous.closed;
+    if (!mounted) return;
+    _selectModel(kind);
+    try {
+      final model = await _loadModel(kind);
+      if (!mounted || _selection != kind) return;
+      final sheet = showRobotColorEditor(context, model);
+      _colorSheet = sheet;
+      sheet?.closed.whenComplete(() {
+        if (identical(_colorSheet, sheet)) _colorSheet = null;
+      });
+    } catch (error, stack) {
+      debugPrint('Robot color editor failed: $error\n$stack');
+      if (mounted) showControlToast(context, '模型加载失败，请重试');
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -56,6 +100,7 @@ class _RobotMainPageState extends State<RobotMainPage>
 
   @override
   void dispose() {
+    _colorSheet?.close();
     unawaited(_channel?.setPointCloudEnabled(false) ?? Future<void>.value());
     WidgetsBinding.instance.removeObserver(this);
     _channel?.remote.stop();
@@ -80,7 +125,10 @@ class _RobotMainPageState extends State<RobotMainPage>
   Widget build(BuildContext context) {
     final channel = _channel!;
     final size = MediaQuery.sizeOf(context);
+    final editingColors =
+        (context.watch<RobotColorProvider?>()?.editorWidth ?? 0) > 0;
     return Scaffold(
+      key: _scaffoldKey,
       body: Stack(
         children: [
           Positioned.fill(
@@ -90,26 +138,39 @@ class _RobotMainPageState extends State<RobotMainPage>
                 final kind = _kind(identity);
                 if (kind == null)
                   return const ColoredBox(color: Color(0xff19232d));
-                final future = _models.putIfAbsent(
-                  kind,
-                  () => UrdfModel.load(kind),
-                );
+                final future = _loadModel(kind);
                 return FutureBuilder<UrdfModel>(
                   key: ValueKey('loader-$kind'),
                   future: future,
                   builder: (context, snapshot) {
-                    if (snapshot.hasError)
-                      return const Center(child: Icon(Icons.error_outline));
-                    if (!snapshot.hasData)
-                      return const Center(child: CircularProgressIndicator());
+                    if (snapshot.hasError) {
+                      return Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('机器人模型加载失败'),
+                            TextButton(
+                              onPressed: () =>
+                                  setState(() => _models.remove(kind)),
+                              child: const Text('重试'),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    if (!snapshot.hasData) {
+                      return const RobotSceneLoading(label: '正在加载机器人模型…');
+                    }
                     return UrdfViewer(
                       key: ValueKey(kind),
                       model: snapshot.data!,
                       joints: channel.joints,
                       bodyPosture: channel.bodyPosture,
                       motion: channel.surfaceMotion,
+                      remote: channel.remote,
+                      fixedView: _fixedView,
                       showAppearanceToggle: false,
-                      cloud: _cloud ? channel.obstacles : null,
+                      cloud: channel.obstacles,
                       surfaceBuilder: widget.robotSurfaceBuilder,
                     );
                   },
@@ -129,59 +190,16 @@ class _RobotMainPageState extends State<RobotMainPage>
             child: Row(
               spacing: 6,
               children: [
-                IconButton(
-                  key: const ValueKey('obstacle-cloud-toggle'),
-                  tooltip: '障碍物点云',
-                  style: IconButton.styleFrom(
-                    backgroundColor: _cloud
-                        ? controlSelectedSurface(context)
-                        : controlSurface(context),
-                    foregroundColor: controlForeground(context),
-                    side: BorderSide(
-                      color: controlBorder(context).withValues(alpha: 0.5),
-                    ),
-                    minimumSize: const Size(36, 36),
-                    iconSize: 20,
-                  ),
-                  onPressed: () {
-                    setState(() => _cloud = !_cloud);
-                    _updateCloud();
-                    showControlToast(
-                      context,
-                      _cloud ? '已开启障碍物点云，等待机器人数据' : '已隐藏障碍物点云',
-                    );
-                  },
-                  icon: const Icon(Icons.scatter_plot_outlined),
+                RobotViewModeButton(
+                  fixed: _fixedView,
+                  onPressed: () => setState(() => _fixedView = !_fixedView),
                 ),
-                PopupMenuButton<String>(
-                  tooltip: '机器人模型',
-                  initialValue: _selection,
-                  onSelected: (value) {
-                    channel.remote.stop();
-                    globalSetting.setRobotModel(value);
-                    setState(() => _selection = value);
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'auto', child: Text('自动识别')),
-                    PopupMenuItem(value: 'q1', child: Text('Q1')),
-                    PopupMenuItem(value: 't1', child: Text('T1')),
-                  ],
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: controlSurface(context),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: controlBorder(context).withValues(alpha: 0.5),
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.view_in_ar,
-                      size: 20,
-                      color: controlForeground(context),
-                    ),
-                  ),
+                RobotModelMenu(
+                  selection: _selection,
+                  onSelected: _selectModel,
+                  onEditColors: context.watch<RobotColorProvider?>() == null
+                      ? null
+                      : (kind) => unawaited(_editColors(kind)),
                 ),
                 const AppThemeButton(),
               ],
@@ -195,21 +213,23 @@ class _RobotMainPageState extends State<RobotMainPage>
               onHoldStarted: channel.remote.stop,
             ),
           ),
-          const GamepadWidget(),
-          Positioned(
-            right: 12,
-            bottom: 12,
-            child: McActionMenu(
-              liveState: channel.mcState,
-              onOpenChanged: (open) {
-                if (open) channel.remote.stop();
-              },
-              readIdentity: channel.getRobotIdentity,
-              loadActions: channel.listMcActions,
-              readCurrent: channel.getMcAction,
-              sendAction: channel.setMcAction,
+          if (!editingColors) const GamepadWidget(),
+          if (!editingColors)
+            Positioned(
+              right: 12,
+              bottom: 12,
+              child: McActionMenu(
+                remote: channel.remote,
+                liveState: channel.mcState,
+                onOpenChanged: (open) {
+                  if (open) channel.remote.stop();
+                },
+                readIdentity: channel.getRobotIdentity,
+                loadActions: channel.listMcActions,
+                readCurrent: channel.getMcAction,
+                sendAction: channel.setMcAction,
+              ),
             ),
-          ),
         ],
       ),
     );

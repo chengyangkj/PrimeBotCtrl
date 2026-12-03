@@ -1,3 +1,5 @@
+enum BatteryChargeState { unknown, charging, discharging, idle, full }
+
 /// Battery readings in display units. Missing or invalid fields remain unknown.
 class BatteryTelemetry {
   const BatteryTelemetry({
@@ -8,6 +10,7 @@ class BatteryTelemetry {
     this.power,
     this.remainingCapacity,
     this.cycleCount,
+    this.chargeState = BatteryChargeState.unknown,
     required this.isBms,
   });
 
@@ -19,16 +22,19 @@ class BatteryTelemetry {
   final double? remainingCapacity;
   final double? cycleCount;
   final bool isBms;
+  final BatteryChargeState chargeState;
 
-  bool get hasData => [
-    percentage,
-    voltage,
-    current,
-    temperature,
-    power,
-    remainingCapacity,
-    cycleCount,
-  ].any((value) => value != null);
+  bool get hasData =>
+      chargeState != BatteryChargeState.unknown ||
+      [
+        percentage,
+        voltage,
+        current,
+        temperature,
+        power,
+        remainingCapacity,
+        cycleCount,
+      ].any((value) => value != null);
 
   factory BatteryTelemetry.fromJson(
     Map<String, dynamic> json, {
@@ -44,6 +50,24 @@ class BatteryTelemetry {
       return value;
     }
 
+    final current = read('current', scale: isBms ? 0.001 : 1);
+    // BMS explicitly defines positive current as charging. Its status bitmask
+    // is not the sensor_msgs/BatteryState power_supply_status enumeration.
+    final status = isBms ? null : json['power_supply_status'];
+    final chargeState = switch (status) {
+      1 => BatteryChargeState.charging,
+      2 => BatteryChargeState.discharging,
+      3 => BatteryChargeState.idle,
+      4 => BatteryChargeState.full,
+      _ =>
+        current == null
+            ? BatteryChargeState.unknown
+            : current > 0
+            ? BatteryChargeState.charging
+            : current < 0
+            ? BatteryChargeState.discharging
+            : BatteryChargeState.idle,
+    };
     return BatteryTelemetry(
       isBms: isBms,
       percentage: read(
@@ -53,7 +77,8 @@ class BatteryTelemetry {
         max: 100,
       ),
       voltage: read('voltage', scale: isBms ? 0.001 : 1, min: 0),
-      current: read('current', scale: isBms ? 0.001 : 1),
+      current: current,
+      chargeState: chargeState,
       temperature: read('temperature'),
       power: isBms ? read('power', scale: 0.001) : null,
       remainingCapacity: read(

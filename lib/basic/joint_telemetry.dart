@@ -2,30 +2,35 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'urdf_model.dart';
 
-class JointReading {
-  const JointReading(this.position, this.received, this.priority);
-  final double position;
-  final DateTime received;
-  final int priority;
-}
-
 class JointTelemetry extends ChangeNotifier {
   JointTelemetry({DateTime Function()? now}) : _now = now ?? DateTime.now;
   final DateTime Function() _now;
-  final _readings = <String, JointReading>{};
+  ({Map<String, double> positions, DateTime received})? _hal, _upperBody;
   static const expiry = Duration(seconds: 2);
   Timer? _notification, _expiry;
   bool _disposed = false;
-  Map<String, double> get positions => {
-    for (final e in _readings.entries) e.key: e.value.position,
-  };
-  Set<String> get liveNames =>
-      _readings.entries
-          .where((e) => _now().difference(e.value.received) < expiry)
-          .map((e) => e.key)
-          .toSet();
-  void receive(Map<String, dynamic> message, {int priority = 2}) {
-    final now = _now();
+
+  bool _isLive(DateTime received) => _now().difference(received) < expiry;
+
+  ({Map<String, double> positions, DateTime received})? get _active {
+    final hal = _hal;
+    final upper = _upperBody;
+    if (hal == null) return upper;
+    if (upper == null || _isLive(hal.received)) return hal;
+    // When both inputs stop, keep the last pose that could have been shown.
+    return upper.received.isAfter(hal.received) ? upper : hal;
+  }
+
+  Map<String, double> get positions => _active?.positions ?? const {};
+
+  Set<String> get liveNames {
+    final active = _active;
+    if (active == null || !_isLive(active.received)) return {};
+    return active.positions.keys.toSet();
+  }
+
+  void receive(Map<String, dynamic> message, {bool fromHal = false}) {
+    if (_disposed) return;
     final values = <String, double>{};
     final joints = message['joints'];
     if (joints is List) {
@@ -52,26 +57,40 @@ class JointTelemetry extends ChangeNotifier {
         }
       }
     }
-    var changed = false;
-    for (final e in values.entries) {
-      final name = canonicalJointName(e.key);
-      if (name.isEmpty) continue;
-      final old = _readings[name];
-      if (old != null &&
-          old.priority > priority &&
-          now.difference(old.received) < expiry)
-        continue;
-      _readings[name] = JointReading(e.value, now, priority);
-      changed = true;
+    final positions = {
+      for (final e in values.entries)
+        if (canonicalJointName(e.key) case final name when name.isNotEmpty)
+          name: e.value,
+    };
+    if (positions.isEmpty) return;
+    final reading = (
+      positions: Map<String, double>.unmodifiable(positions),
+      received: _now(),
+    );
+    if (fromHal) {
+      _hal = reading;
+    } else {
+      _upperBody = reading;
+      final hal = _hal;
+      if (hal != null && _isLive(hal.received)) return;
     }
-    if (!changed || _disposed) return;
     _notification ??= Timer(const Duration(milliseconds: 33), () {
       _notification = null;
       if (!_disposed) notifyListeners();
     });
+    _scheduleExpiry();
+  }
+
+  void _scheduleExpiry() {
     _expiry?.cancel();
-    _expiry = Timer(expiry, () {
-      if (!_disposed) notifyListeners();
+    final active = _active;
+    if (active == null) return;
+    final remaining = expiry - _now().difference(active.received);
+    if (remaining <= Duration.zero) return;
+    _expiry = Timer(remaining, () {
+      if (_disposed) return;
+      _scheduleExpiry();
+      notifyListeners();
     });
   }
 
@@ -80,7 +99,8 @@ class JointTelemetry extends ChangeNotifier {
     _notification = null;
     _expiry?.cancel();
     _expiry = null;
-    _readings.clear();
+    _hal = null;
+    _upperBody = null;
     if (!_disposed) notifyListeners();
   }
 

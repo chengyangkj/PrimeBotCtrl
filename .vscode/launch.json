@@ -5,9 +5,28 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "PrimeBotCtrl (Android debug)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main.dart",
+            "flutterMode": "debug",
+            "toolArgs": [
+                "--verbose",
+                "--host-vmservice-port=8181",
+                "--dds-port=8182"
+            ]
+        },
+        {
             "name": "ROS_Flutter_Gui_App-old",
             "request": "launch",
             "type": "dart",
+            "program": "lib/main.dart",
+            "flutterMode": "debug",
+            "toolArgs": [
+                "--verbose",
+                "--host-vmservice-port=8181",
+                "--dds-port=8182"
+            ],
             "args": [
                 "--web-port",
                 "5050"

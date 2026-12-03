@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'control_toast.dart';
 import 'control_style.dart';
+import '../service/app_remote_controller.dart';
 import 'package:ros_flutter_gui_app/service/action_tap_gate.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ class McActionMenu extends StatefulWidget {
     this.onOpenChanged,
     this.readIdentity,
     this.liveState,
+    this.remote,
   });
   final Future<List<RobotMove>> Function() loadActions;
   final Future<aimdk.McActionInfo> Function() readCurrent;
@@ -33,6 +35,7 @@ class McActionMenu extends StatefulWidget {
   final ValueChanged<bool>? onOpenChanged;
   final Future<RobotIdentity> Function()? readIdentity;
   final ValueListenable<aimdk.McCommonState?>? liveState;
+  final AppRemoteController? remote;
   @override
   State<McActionMenu> createState() => _McActionMenuState();
 }
@@ -41,7 +44,7 @@ class _McActionMenuState extends State<McActionMenu> {
   List<RobotMove> _moves = [];
   RobotIdentity _identity = const RobotIdentity();
   aimdk.McActionInfo? _current;
-  bool _loading = false;
+  bool _loading = false, _collapsed = false;
   RobotMove? _sending;
   bool _loadErrorShown = false;
   bool _replacing = false;
@@ -53,6 +56,8 @@ class _McActionMenuState extends State<McActionMenu> {
   void initState() {
     super.initState();
     _current = widget.liveState?.value?.actionInfo;
+    _collapsed = widget.remote?.phase == RemotePhase.driving;
+    widget.remote?.addListener(_onRemote);
     widget.liveState?.addListener(_onLiveState);
     unawaited(_load());
     _timer = Timer.periodic(const Duration(seconds: 3), (_) {
@@ -67,10 +72,21 @@ class _McActionMenuState extends State<McActionMenu> {
   @override
   void didUpdateWidget(covariant McActionMenu oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.remote != widget.remote) {
+      oldWidget.remote?.removeListener(_onRemote);
+      widget.remote?.addListener(_onRemote);
+      _onRemote();
+    }
     if (oldWidget.liveState != widget.liveState) {
       oldWidget.liveState?.removeListener(_onLiveState);
       widget.liveState?.addListener(_onLiveState);
       _current = widget.liveState?.value?.actionInfo;
+    }
+  }
+
+  void _onRemote() {
+    if (mounted && widget.remote?.phase == RemotePhase.driving && !_collapsed) {
+      setState(() => _collapsed = true);
     }
   }
 
@@ -81,6 +97,7 @@ class _McActionMenuState extends State<McActionMenu> {
   @override
   void dispose() {
     widget.liveState?.removeListener(_onLiveState);
+    widget.remote?.removeListener(_onRemote);
     _timer?.cancel();
     super.dispose();
   }
@@ -357,47 +374,95 @@ class _McActionMenuState extends State<McActionMenu> {
           height: 286,
           child: Stack(
             children: [
-              Positioned(
-                right: 0,
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                right: _collapsed ? 0 : 36,
                 top: 0,
                 child: IconButton.filledTonal(
+                  key: const ValueKey('mc-skills-expand-toggle'),
+                  tooltip: _collapsed ? '展开技能' : '收起技能',
+                  onPressed: () => setState(() => _collapsed = !_collapsed),
                   style: IconButton.styleFrom(
                     backgroundColor: controlSurface(context),
                     foregroundColor: controlForeground(context),
-                    side: BorderSide(
-                      color: controlBorder(context).withValues(alpha: 0.5),
-                    ),
                   ),
-                  key: const ValueKey('all-mc-actions'),
-                  tooltip: '全部动作',
-                  onPressed: _sending == null && !_loading ? _all : null,
                   constraints: const BoxConstraints.tightFor(
                     width: 30,
                     height: 30,
                   ),
                   padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.add, size: 19),
+                  icon: Icon(
+                    _collapsed ? Icons.chevron_left : Icons.chevron_right,
+                    size: 20,
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 0,
+                top: 0,
+                child: AnimatedOpacity(
+                  opacity: _collapsed ? 0 : 1,
+                  duration: const Duration(milliseconds: 180),
+                  child: ExcludeSemantics(
+                    excluding: _collapsed,
+                    child: IgnorePointer(
+                      ignoring: _collapsed,
+                      child: IconButton.filledTonal(
+                        style: IconButton.styleFrom(
+                          backgroundColor: controlSurface(context),
+                          foregroundColor: controlForeground(context),
+                          side: BorderSide(
+                            color: controlBorder(
+                              context,
+                            ).withValues(alpha: 0.5),
+                          ),
+                        ),
+                        key: const ValueKey('all-mc-actions'),
+                        tooltip: '全部动作',
+                        onPressed: _sending == null && !_loading ? _all : null,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 30,
+                          height: 30,
+                        ),
+                        padding: EdgeInsets.zero,
+                        icon: const Icon(Icons.add, size: 19),
+                      ),
+                    ),
+                  ),
                 ),
               ),
               for (var i = 0; i < skills.length; i++)
                 Positioned(
                   left: slots[i].dx,
                   top: slots[i].dy,
-                  child: GameSkillButton(
-                    move: skills[i],
-                    size: i == 0 ? 78 : 56,
-                    primary: i == 0,
-                    selected: _current?.currentAction.value == skills[i].id,
-                    busy: _sending?.key == skills[i].key,
-                    onLongPress: _sending != null || _loading || _replacing
-                        ? null
-                        : () => _replace(i),
-                    onPressed: _sending != null || _loading
-                        ? null
-                        : () => _send(skills[i]),
+                  child: AnimatedOpacity(
+                    opacity: _collapsed ? 0 : 1,
+                    duration: const Duration(milliseconds: 180),
+                    child: ExcludeSemantics(
+                      excluding: _collapsed,
+                      child: IgnorePointer(
+                        ignoring: _collapsed,
+                        child: GameSkillButton(
+                          move: skills[i],
+                          size: i == 0 ? 78 : 56,
+                          primary: i == 0,
+                          selected:
+                              _current?.currentAction.value == skills[i].id,
+                          busy: _sending?.key == skills[i].key,
+                          onLongPress:
+                              _sending != null || _loading || _replacing
+                              ? null
+                              : () => _replace(i),
+                          onPressed: _sending != null || _loading
+                              ? null
+                              : () => _send(skills[i]),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              if (_loading && skills.isEmpty)
+              if (_loading && skills.isEmpty && !_collapsed)
                 const Center(
                   child: SizedBox(
                     width: 22,
@@ -447,6 +512,7 @@ class GameSkillButton extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: ValueKey('mc-action-${move.key}'),
           customBorder: const CircleBorder(),
@@ -468,13 +534,6 @@ class GameSkillButton extends StatelessWidget {
                       ).withValues(alpha: primary ? 0.8 : 0.5),
                 width: selected ? 1.5 : 1,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,

@@ -122,8 +122,6 @@ class _SettingsPageState extends State<SettingsPage> {
       'BatteryTopic': AppLocalizations.of(context)!.battery_topic,
       'BmsTopic': AppLocalizations.of(context)!.bms_topic,
       'obstacleTopic': '障碍物点云话题',
-      'imageWidth': AppLocalizations.of(context)!.image_width,
-      'imageHeight': AppLocalizations.of(context)!.image_height,
     };
     return displayNames[key] ?? key;
   }
@@ -152,12 +150,6 @@ class _SettingsPageState extends State<SettingsPage> {
       case 'BatteryTopic':
         globalSetting.setBatteryTopic(value);
         break;
-      case 'imageWidth':
-        globalSetting.setImageWidth(double.parse(value));
-        break;
-      case 'imageHeight':
-        globalSetting.setImageHeight(double.parse(value));
-        break;
     }
 
     _loadSettings();
@@ -170,7 +162,6 @@ class _SettingsPageState extends State<SettingsPage> {
       _buildBasicSection(),
       _buildTopicSection(),
       _buildOrientationSection(),
-      // ... 其他设置组
     ];
   }
 

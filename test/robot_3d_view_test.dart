@@ -17,6 +17,9 @@ import 'package:ros_flutter_gui_app/l10n/app_localizations.dart';
 import 'package:ros_flutter_gui_app/page/robot_main_page.dart';
 import 'package:ros_flutter_gui_app/page/urdf_viewer.dart';
 import 'package:ros_flutter_gui_app/page/mc_action_menu.dart';
+import 'package:ros_flutter_gui_app/page/robot_color_editor.dart';
+import 'package:ros_flutter_gui_app/service/app_remote_controller.dart';
+import 'package:ros_flutter_gui_app/provider/robot_color_provider.dart';
 import 'package:ros_flutter_gui_app/provider/ros_channel.dart';
 
 class _ViewChannel extends RosChannel {
@@ -37,6 +40,66 @@ class _ViewChannel extends RosChannel {
 }
 
 void main() {
+  testWidgets(
+    'fixed mode permits manual viewing and smoothly returns on remote start',
+    (tester) async {
+      final joints = JointTelemetry();
+      final remote = AppRemoteController(
+        isConnected: () => true,
+        publish: (_) {},
+      );
+      final model = UrdfModel.parse(
+        '<robot name="test"><link name="root"/></robot>',
+      );
+      late UrdfThreeScene scene;
+      Widget view(bool fixed) => MaterialApp(
+        home: Scaffold(
+          body: UrdfViewer(
+            model: model,
+            joints: joints,
+            remote: remote,
+            fixedView: fixed,
+            showAppearanceToggle: false,
+            surfaceBuilder: (_, value) {
+              scene = value;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      );
+      await tester.pumpWidget(view(true));
+      expect(scene.fixedView, true);
+      final initialYaw = scene.yaw;
+      final drag = await tester.startGesture(const Offset(300, 250));
+      await drag.moveBy(const Offset(100, 20));
+      await drag.up();
+      expect(scene.yaw, isNot(initialYaw));
+      final manualYaw = scene.yaw;
+      remote.setInput(const RemoteInput(angular: 1));
+      expect(scene.yaw, manualYaw);
+      scene.animate(0.016);
+      expect(
+        (scene.yaw - initialYaw).abs(),
+        lessThan((manualYaw - initialYaw).abs()),
+      );
+      for (var i = 0; i < 100; i++) {
+        scene.animate(0.016);
+      }
+      expect(scene.yaw, closeTo(initialYaw, 0.0001));
+      remote.stop(requireRelease: false);
+      await tester.pumpWidget(view(false));
+      scene.yaw = 0.7;
+      remote.setInput(const RemoteInput(forward: 1));
+      for (var i = 0; i < 20; i++) {
+        scene.animate(0.016);
+      }
+      expect(scene.yaw, 0.7);
+      await tester.pumpWidget(const SizedBox());
+      remote.dispose();
+      joints.dispose();
+    },
+  );
+
   testWidgets(
     'confirmed pitch tilts the whole Q1 with straight legs without a status overlay',
     (tester) async {
@@ -117,8 +180,9 @@ void main() {
     final a = await tester.startGesture(const Offset(200, 250), pointer: 2);
     final b = await tester.startGesture(const Offset(300, 250), pointer: 3);
     final pinchYaw = scene.yaw;
+    final pinchZoom = scene.zoom;
     await b.moveBy(const Offset(100, 0));
-    expect(scene.zoom, closeTo(2, 1e-6));
+    expect(scene.zoom, closeTo(pinchZoom * 2, 1e-6));
     expect(scene.yaw, pinchYaw);
     await b.up();
     await a.up();
@@ -201,6 +265,9 @@ void main() {
       );
       await globalSetting.init();
       for (final series in ['Q1', 'T1']) {
+        globalSetting.setRobotModel('auto');
+        final colors = RobotColorProvider();
+        await colors.ready;
         tester.view.physicalSize = const Size(900, 460);
         tester.view.devicePixelRatio = 1;
         final model = await tester.runAsync(
@@ -209,8 +276,11 @@ void main() {
         final channel = _ViewChannel(series);
         late UrdfThreeScene gpuScene;
         await tester.pumpWidget(
-          Provider<RosChannel>.value(
-            value: channel,
+          MultiProvider(
+            providers: [
+              Provider<RosChannel>.value(value: channel),
+              ChangeNotifierProvider<RobotColorProvider>.value(value: colors),
+            ],
             child: MaterialApp(
               theme: ThemeData.dark(),
               locale: const Locale('zh'),
@@ -310,6 +380,14 @@ void main() {
         expect(gpuScene.positions[canonicalJointName(joint.name)], 0.55);
         expect(gpuScene.cloud.length, 3);
         expect(gpuScene.pointCloud.position.z, gpuScene.robot.position.z);
+        expect(gpuScene.fixedView, true);
+        expect(
+          find.byKey(const ValueKey('obstacle-cloud-toggle')),
+          findsNothing,
+        );
+        await tester.tap(find.byKey(const ValueKey('robot-view-mode-toggle')));
+        await tester.pump();
+        expect(gpuScene.fixedView, false);
         final previousYaw = gpuScene.yaw;
         final swipe = await tester.startGesture(const Offset(400, 160));
         await swipe.moveBy(const Offset(60, 0));
@@ -317,7 +395,46 @@ void main() {
         await tester.pump();
         expect(gpuScene.yaw, isNot(previousYaw));
         expect(tester.takeException(), isNull);
+        await tester.tap(find.byKey(const ValueKey('robot-view-mode-toggle')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('robot-model-menu')));
+        await tester.pumpAndSettle();
+        final editingKind = series == 'Q1' ? 't1' : 'q1';
+        await tester.tap(find.byKey(ValueKey('edit-$editingKind-colors')));
+        for (
+          var i = 0;
+          i < 50 && find.byType(RobotColorEditor).evaluate().isEmpty;
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(RobotColorEditor), findsOneWidget);
+        final editor = tester.widget<RobotColorEditor>(
+          find.byType(RobotColorEditor),
+        );
+        final viewer = tester.widget<UrdfViewer>(find.byType(UrdfViewer));
+        expect(viewer.key, ValueKey(editingKind));
+        expect(identical(editor.model, viewer.model), true);
+        expect(gpuScene.fixedView, false);
+        expect(
+          find.byKey(const ValueKey('robot-front-pick-surface')),
+          findsNothing,
+        );
+        expect(find.text('模型加载失败，请重试'), findsNothing);
+        await tester.tap(find.text('深海蓝'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('save-robot-colors')));
+        await tester.pumpAndSettle();
+        expect(find.byType(RobotColorEditor), findsNothing);
+        expect(gpuScene.fixedView, true);
+        expect(colors.colors.parts.values, everyElement(0x2563a6));
+        expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
+        colors.dispose();
         channel.dispose();
       }
       tester.view.resetPhysicalSize();

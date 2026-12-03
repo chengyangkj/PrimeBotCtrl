@@ -53,10 +53,6 @@ void main() {
       expect(config.isValid, isTrue);
       expect(config.installationPassword, 'sudo-secret');
       expect(
-        config.redact('private-key-material key-phrase sudo-secret'),
-        '•••• •••• ••••',
-      );
-      expect(
         const RobotSshConfig(
           username: 'robot',
           authMethod: SshAuthMethod.privateKey,

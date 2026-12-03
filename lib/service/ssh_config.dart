@@ -31,19 +31,6 @@ class RobotSshConfig {
   String get installationPassword =>
       authMethod == SshAuthMethod.password ? password : sudoPassword;
 
-  String redact(String text) {
-    for (final secret in [
-      password,
-      privateKeyPassphrase,
-      sudoPassword,
-      privateKey,
-      ...privateKey.split('\n').where((line) => line.length > 16),
-    ]) {
-      if (secret.isNotEmpty) text = text.replaceAll(secret, '••••');
-    }
-    return text;
-  }
-
   final int port;
   final String rosDistro;
   final String workspaceSetup;

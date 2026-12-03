@@ -8,6 +8,101 @@ import 'package:ros_flutter_gui_app/provider/ros_channel.dart';
 
 void main() {
   test(
+    'BMS charge direction and standard charge status are interpreted independently',
+    () {
+      expect(
+        BatteryTelemetry.fromJson({'current': 1800}, isBms: true).chargeState,
+        BatteryChargeState.charging,
+      );
+      expect(
+        BatteryTelemetry.fromJson({'current': -1800}, isBms: true).chargeState,
+        BatteryChargeState.discharging,
+      );
+      expect(
+        BatteryTelemetry.fromJson({'current': 0}, isBms: true).chargeState,
+        BatteryChargeState.idle,
+      );
+      expect(
+        BatteryTelemetry.fromJson({'status': 1}, isBms: true).chargeState,
+        BatteryChargeState.unknown,
+      );
+      expect(
+        BatteryTelemetry.fromJson({
+          'power_supply_status': 2,
+          'current': 1,
+        }, isBms: false).chargeState,
+        BatteryChargeState.discharging,
+      );
+      expect(
+        BatteryTelemetry.fromJson({
+          'power_supply_status': 4,
+        }, isBms: false).chargeState,
+        BatteryChargeState.full,
+      );
+      expect(
+        BatteryTelemetry.fromJson({
+          'power_supply_status': 1,
+        }, isBms: false).hasData,
+        true,
+      );
+    },
+  );
+
+  testWidgets(
+    'charging battery shows a green bolt and clears it on discharge or expiry',
+    (tester) async {
+      final channel = RosChannel(autoConnect: false);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: BatteryStatusChip(readings: channel.battery)),
+        ),
+      );
+      await channel.bmsCallback({
+        'remaining_capacity_percentage': 10,
+        'current': 1800,
+      });
+      await tester.pump();
+      final bolt = find.byKey(const ValueKey('battery-charging-indicator'));
+      expect(bolt, findsOneWidget);
+      expect(tester.widget<Icon>(bolt).color, Colors.green.shade400);
+      expect(
+        tester.widget<Tooltip>(find.byType(Tooltip).first).message,
+        contains('充电中'),
+      );
+      expect(find.text('10%'), findsOneWidget);
+      await channel.bmsCallback({
+        'remaining_capacity_percentage': 10,
+        'current': -1800,
+      });
+      await tester.pump();
+      expect(bolt, findsNothing);
+      await channel.bmsCallback({
+        'remaining_capacity_percentage': 80,
+        'current': 1800,
+      });
+      await tester.pump();
+      expect(bolt, findsOneWidget);
+      await tester.pump(RosChannel.batteryTimeout);
+      expect(bolt, findsNothing);
+      expect(find.text('—'), findsOneWidget);
+      await channel.batteryCallback({
+        'percentage': 1,
+        'power_supply_status': 4,
+      });
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('battery-full-indicator')),
+        findsOneWidget,
+      );
+      expect(bolt, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      channel.dispose();
+    },
+  );
+  test(
     'missing and invalid fields remain unknown; zero is a valid reading',
     () {
       final empty = BatteryTelemetry.fromJson({}, isBms: true);

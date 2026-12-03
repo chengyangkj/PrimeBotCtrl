@@ -219,6 +219,16 @@ install -d -m 755 /var/lib/primebot-rosbridge
 # Build a root-owned launcher. Shell quoting preserves spaces in setup paths.
 {
   echo '#!/usr/bin/env bash'
+  # User bashrc files commonly return early in non-interactive shells.
+  # Re-enter without automatic startup files, then source bashrc exactly once.
+  cat <<'USER_ENV'
+if [ -r "$HOME/.bashrc" ]; then
+  case $- in
+    *i*) source "$HOME/.bashrc" ;;
+    *) exec /bin/bash --norc -i "$0" "$@" ;;
+  esac
+fi
+USER_ENV
   echo 'set -e'
   printf 'source %q\n' "$ros_setup"
   if [ -n "$workspace_setup" ]; then printf 'source %q\n' "$workspace_setup"; fi

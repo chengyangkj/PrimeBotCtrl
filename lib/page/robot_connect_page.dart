@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'ssh_settings_dialog.dart';
+import 'robot_scene_loading.dart';
 import 'package:ros_flutter_gui_app/service/ssh_private_key.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -101,6 +102,19 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
     return null;
   }
 
+  void _togglePortSettings() {
+    if (_showPortSettings && _portFieldKey.currentState?.validate() == false) {
+      return;
+    }
+    setState(() => _showPortSettings = !_showPortSettings);
+  }
+
+  void _selectConnection(Uri endpoint) {
+    if (_busy) return;
+    _ipController.text = endpoint.host;
+    _portController.text = '${endpoint.port}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = _strings;
@@ -111,11 +125,12 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
         future: _initialization,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const RobotSceneLoading(label: '正在准备连接…');
           }
           if (snapshot.hasError) {
             return Center(child: Text('${snapshot.error}'));
           }
+          final history = globalSetting.robotConnectionHistory;
           return SafeArea(
             child: Stack(
               children: [
@@ -180,32 +195,47 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
                                             12,
                                           ),
                                         ),
-                                        suffixIcon: IconButton(
-                                          key: const ValueKey('port-settings'),
-                                          tooltip: strings.port_settings,
-                                          onPressed:
-                                              _busy
+                                        suffixIcon: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (history.isNotEmpty)
+                                              PopupMenuButton<Uri>(
+                                                key: const ValueKey(
+                                                  'connection-history',
+                                                ),
+                                                tooltip: strings
+                                                    .robot_connection_history,
+                                                icon: const Icon(
+                                                  Icons.arrow_drop_down,
+                                                ),
+                                                enabled: !_busy,
+                                                onSelected: _selectConnection,
+                                                itemBuilder: (context) => [
+                                                  for (final endpoint in history)
+                                                    PopupMenuItem(
+                                                      value: endpoint,
+                                                      child: Text(
+                                                        endpoint.authority,
+                                                        overflow:
+                                                            TextOverflow.ellipsis,
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            IconButton(
+                                              key: const ValueKey('port-settings'),
+                                              tooltip: strings.port_settings,
+                                              onPressed: _busy
                                                   ? null
-                                                  : () {
-                                                    if (_showPortSettings &&
-                                                        _portFieldKey
-                                                                .currentState
-                                                                ?.validate() ==
-                                                            false) {
-                                                      return;
-                                                    }
-                                                    setState(
-                                                      () =>
-                                                          _showPortSettings =
-                                                              !_showPortSettings,
-                                                    );
-                                                  },
-                                          icon: Icon(
-                                            _showPortSettings
-                                                ? Icons.expand_less
-                                                : Icons.tune,
-                                            size: 20,
-                                          ),
+                                                  : _togglePortSettings,
+                                              icon: Icon(
+                                                _showPortSettings
+                                                    ? Icons.expand_less
+                                                    : Icons.tune,
+                                                size: 20,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
@@ -315,11 +345,7 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
     try {
       final host = _ipController.text.trim();
       final port = int.parse(_portController.text);
-      globalSetting.setRobotIp(host);
-      globalSetting.setRobotPort('$port');
-      connected = await context.read<RosChannel>().connect(
-        Uri(scheme: 'ws', host: host, port: port).toString(),
-      );
+      connected = await _connectToRobot(host, port);
     } catch (error) {
       debugPrint('ROS connection failed: $error');
     } finally {
@@ -333,6 +359,25 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
     } else {
       await _configureSsh();
     }
+  }
+
+  Future<bool> _connectToRobot(String host, int port) async {
+    globalSetting.setRobotIp(host);
+    globalSetting.setRobotPort('$port');
+    final endpoint = Uri(scheme: 'ws', host: host, port: port);
+    final connected = await context.read<RosChannel>().connect(
+      endpoint.toString(),
+    );
+    if (connected) {
+      try {
+        if (!await globalSetting.rememberRobotConnection(endpoint)) {
+          debugPrint('Could not save robot connection history.');
+        }
+      } catch (error) {
+        debugPrint('Could not save robot connection history: $error');
+      }
+    }
+    return connected;
   }
 
   Future<void> _configureSsh() async {
@@ -579,24 +624,20 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
         host: host,
         bridgePort: port,
         config: config,
-        onLog: (text) => _appendLog(config.redact(text)),
+        onLog: _appendLog,
         verifyHost:
             (fingerprint) => _verifyHost(host, config.port, fingerprint),
       );
       if (!mounted) return;
       _appendLog('${_strings.install_success}\n');
-      globalSetting.setRobotIp(host);
-      globalSetting.setRobotPort('$port');
-      final connected = await context.read<RosChannel>().connect(
-        Uri(scheme: 'ws', host: host, port: port).toString(),
-      );
+      final connected = await _connectToRobot(host, port);
       if (!mounted) return;
       resultMessage =
           connected ? _strings.bridge_connected : _strings.bridge_unreachable;
       _appendLog('$resultMessage\n');
     } catch (error) {
       if (!mounted) return;
-      _appendLog(config.redact('${_strings.install_failed}: $error\n'));
+      _appendLog('${_strings.install_failed}: $error\n');
     } finally {
       if (mounted) {
         setState(() {

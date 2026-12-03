@@ -311,19 +311,20 @@ class RosChannel {
       mcState.value = state;
       _mcStateReceived = DateTime.now();
     }, qos: ros2.QosProfile.sensorData);
-    imageTopic.value = globalSetting.compressedImageTopic;
-    await _updateImageSubscription();
-    await _updateCloudSubscriptions();
+    // Subscribe to pose feedback before setting up optional camera and cloud streams.
     _subscribe('/upper_body_joint_states', 'sensor_msgs/msg/JointState', (
       message,
     ) async {
-      joints.receive(message, priority: 5);
+      joints.receive(message);
     }, qos: ros2.QosProfile.sensorData);
     _subscribe('/aima/hal/joint/state', 'aimdk_msgs/msg/JointStateArray', (
       message,
     ) async {
-      joints.receive(message, priority: 4);
+      joints.receive(message, fromHal: true);
     }, qos: ros2.QosProfile.sensorData);
+    imageTopic.value = globalSetting.compressedImageTopic;
+    await _updateImageSubscription();
+    await _updateCloudSubscriptions();
   }
 
   Future<void> _closeClient() async {

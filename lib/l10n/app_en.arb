@@ -5,6 +5,7 @@
   "connect_robot": "Connect To Robot",
   "ip_address": "primeBot IP",
   "port_settings": "Port settings",
+  "robot_connection_history": "Connection history",
   "connecting": "Connecting…",
   "advanced_settings": "Advanced settings",
   "bridge_install_title": "Install ROS bridge automatically",
@@ -25,8 +26,6 @@
   "edit": "Edit",
   "config_saved": "Config saved, restart app to take effect",
   "ok": "OK",
-  "image_width": "Image Width",
-  "image_height": "Image Height",
   "confirm_change": "Confirm Change",
   "portrait": "Portrait",
   "landscape": "Landscape",
@@ -98,5 +97,9 @@
   "battery_details": "Battery details",
   "battery_capacity": "Remaining capacity",
   "battery_cycles": "Cycle count",
-  "battery_current_hint": "Current: positive charging, negative discharging"
+  "battery_current_hint": "Current: positive charging, negative discharging",
+  "battery_charging": "Charging",
+  "battery_discharging": "Discharging",
+  "battery_not_charging": "Not charging",
+  "battery_full": "Full"
 }

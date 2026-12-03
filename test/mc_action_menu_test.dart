@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:ros_flutter_gui_app/service/app_remote_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,44 @@ import 'package:ros_flutter_gui_app/generated/robot_interfaces/aimdk_msgs.dart'
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets(
+    'skills collapse on remote start and can be expanded while driving',
+    (tester) async {
+      final remote = AppRemoteController(
+        isConnected: () => true,
+        publish: (_) {},
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: McActionMenu(
+              remote: remote,
+              loadActions: () async => RobotMove.qSeries,
+              readCurrent: () async => aimdk.McActionInfo(),
+              sendAction: (_) async =>
+                  const McActionFeedback(accepted: true, message: 'ok'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final all = find.byKey(const ValueKey('all-mc-actions'));
+      final toggle = find.byKey(const ValueKey('mc-skills-expand-toggle'));
+      expect(all.hitTestable(), findsOneWidget);
+      remote.setInput(const RemoteInput(angular: 1));
+      await tester.pumpAndSettle();
+      expect(all.hitTestable(), findsNothing);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(all.hitTestable(), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(all.hitTestable(), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      remote.dispose();
+    },
+  );
+
   testWidgets(
     'old terrain and prone slots migrate to executable supine and store actions',
     (tester) async {

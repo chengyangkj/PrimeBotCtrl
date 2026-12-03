@@ -10,6 +10,7 @@ import 'package:ros_flutter_gui_app/provider/ros_channel.dart';
 import 'package:ros_flutter_gui_app/page/setting_page.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'provider/them_provider.dart';
+import 'provider/robot_color_provider.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:ros_flutter_gui_app/l10n/app_localizations.dart';
 
@@ -17,7 +18,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await _setInitialOrientation();
   final themeProvider = ThemeProvider();
-  await themeProvider.ready;
+  final robotColors = RobotColorProvider();
+  await Future.wait([themeProvider.ready, robotColors.ready]);
   runApp(
     MultiProvider(
       providers: [
@@ -26,6 +28,7 @@ void main() async {
           dispose: (_, channel) => channel.dispose(),
         ),
         ChangeNotifierProvider<ThemeProvider>(create: (_) => themeProvider),
+        ChangeNotifierProvider<RobotColorProvider>(create: (_) => robotColors),
       ],
       child: MyApp(),
     ),
@@ -80,10 +83,6 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
-  void setLocale(Locale newLocale) {
-    _locale = newLocale;
-  }
-
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -104,7 +103,6 @@ class _MyAppState extends State<MyApp> {
         "/connect": ((context) => RobotConnectionPage()),
         "/robot": ((context) => RobotMainPage()),
         "/setting": ((context) => SettingsPage()),
-        // "/gamepad":((context) => GamepadPage()),
       },
       themeMode: Provider.of<ThemeProvider>(context, listen: true).themeMode,
       theme: ThemeData(

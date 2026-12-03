@@ -3,6 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:three_js/three_js.dart' as three;
+import 'package:provider/provider.dart';
+import '../basic/robot_colors.dart';
+import '../provider/robot_color_provider.dart';
+import 'robot_color_editor.dart';
+import 'robot_scene_loading.dart';
 import 'package:ros_flutter_gui_app/basic/urdf_model.dart';
 import 'package:ros_flutter_gui_app/basic/joint_telemetry.dart';
 import 'package:ros_flutter_gui_app/basic/body_posture.dart';
@@ -10,6 +15,7 @@ import 'package:ros_flutter_gui_app/basic/surface_motion.dart';
 import 'package:ros_flutter_gui_app/basic/obstacle_cloud.dart';
 import 'package:ros_flutter_gui_app/display/urdf_three_scene.dart';
 import 'app_theme_button.dart';
+import '../service/app_remote_controller.dart';
 
 export 'package:ros_flutter_gui_app/display/urdf_three_scene.dart';
 
@@ -24,6 +30,8 @@ class UrdfViewer extends StatefulWidget {
     this.cloud,
     this.bodyPosture,
     this.motion,
+    this.remote,
+    this.fixedView = false,
     this.showAppearanceToggle = true,
     this.surfaceBuilder,
   });
@@ -32,6 +40,8 @@ class UrdfViewer extends StatefulWidget {
   final ObstacleCloud? cloud;
   final BodyPostureTelemetry? bodyPosture;
   final SurfaceMotion? motion;
+  final AppRemoteController? remote;
+  final bool fixedView;
   final bool showAppearanceToggle;
   // Allows hosts/tests to supply a surface without opening a native GL context.
   final UrdfSurfaceBuilder? surfaceBuilder;
@@ -42,6 +52,7 @@ class UrdfViewer extends StatefulWidget {
 class _UrdfViewerState extends State<UrdfViewer> {
   late UrdfThreeScene _scene;
   late Set<String> _jointNames;
+  bool _reportedUnmatchedJoints = false;
   final _pointers = <int, Offset>{};
   double _pinchDistance = 0, _pinchZoom = 1, _panZoomStartZoom = 1;
 
@@ -59,6 +70,7 @@ class _UrdfViewerState extends State<UrdfViewer> {
   }
 
   void _pointerDown(PointerDownEvent event) {
+    _scene.beginManualView();
     _pointers[event.pointer] = event.localPosition;
     _anchorPinch();
   }
@@ -93,6 +105,7 @@ class _UrdfViewerState extends State<UrdfViewer> {
 
   void _createScene() {
     _scene = UrdfThreeScene(widget.model);
+    _reportedUnmatchedJoints = false;
     _jointNames = widget.model.movableJoints
         .map((j) => canonicalJointName(j.name))
         .toSet();
@@ -103,6 +116,7 @@ class _UrdfViewerState extends State<UrdfViewer> {
     widget.cloud?.addListener(_syncCloud);
     widget.bodyPosture?.addListener(_syncBody);
     widget.motion?.addListener(_syncMotion);
+    widget.remote?.addListener(_syncRemoteView);
   }
 
   @override
@@ -112,6 +126,7 @@ class _UrdfViewerState extends State<UrdfViewer> {
     oldWidget.cloud?.removeListener(_syncCloud);
     oldWidget.bodyPosture?.removeListener(_syncBody);
     oldWidget.motion?.removeListener(_syncMotion);
+    oldWidget.remote?.removeListener(_syncRemoteView);
     if (oldWidget.model != widget.model) {
       _pointers.clear();
       _scene.dispose();
@@ -122,13 +137,22 @@ class _UrdfViewerState extends State<UrdfViewer> {
   }
 
   void _sync() {
+    final received = widget.joints.positions;
     final pose = {
-      for (final e in widget.joints.positions.entries)
+      for (final e in received.entries)
         if (_jointNames.contains(e.key)) e.key: e.value,
     };
-    if (pose.isNotEmpty) _scene.updatePose(pose);
+    _scene.updatePose(pose);
+    if (pose.isEmpty && received.isNotEmpty && !_reportedUnmatchedJoints) {
+      _reportedUnmatchedJoints = true;
+      debugPrint(
+        'No received joint names match the loaded URDF (root: ${widget.model.root}). '
+        'Received: ${received.keys.join(', ')}',
+      );
+    }
     _scene.updateBodyPosture(widget.bodyPosture?.value);
     _syncMotion();
+    _syncRemoteView();
     _syncCloud();
   }
 
@@ -140,6 +164,9 @@ class _UrdfViewerState extends State<UrdfViewer> {
   void _syncMotion() => _scene.updateVelocity(
     widget.motion?.value ?? const SurfaceVelocity(0, 0),
   );
+
+  void _syncRemoteView() =>
+      _scene.setRemoteDriving(widget.remote?.phase == RemotePhase.driving);
 
   void _syncCloud() {
     _scene.updateCloud(
@@ -154,12 +181,17 @@ class _UrdfViewerState extends State<UrdfViewer> {
     widget.cloud?.removeListener(_syncCloud);
     widget.bodyPosture?.removeListener(_syncBody);
     widget.motion?.removeListener(_syncMotion);
+    widget.remote?.removeListener(_syncRemoteView);
     _scene.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.watch<RobotColorProvider?>();
+    _scene.setColors(colors?.colors ?? _originalColors);
+    _scene.setEditorInset(colors?.editorWidth ?? 0);
+    _scene.setFixedView(widget.fixedView && (colors?.editorWidth ?? 0) == 0);
     _scene.setDark(Theme.of(context).brightness == Brightness.dark);
     return Stack(
       children: [
@@ -174,13 +206,17 @@ class _UrdfViewerState extends State<UrdfViewer> {
             onPointerCancel: _pointerEnd,
             onPointerSignal: (event) {
               if (event is PointerScrollEvent) {
+                _scene.beginManualView();
                 _scene.zoom =
                     (_scene.zoom * math.exp(-event.scrollDelta.dy * 0.0015))
                         .clamp(0.65, 3.0);
                 _scene.updateCamera();
               }
             },
-            onPointerPanZoomStart: (_) => _panZoomStartZoom = _scene.zoom,
+            onPointerPanZoomStart: (_) {
+              _scene.beginManualView();
+              _panZoomStartZoom = _scene.zoom;
+            },
             onPointerPanZoomUpdate: (event) {
               _orbit(event.panDelta);
               _scene.zoom = (_panZoomStartZoom * event.scale).clamp(0.65, 3.0);
@@ -195,11 +231,23 @@ class _UrdfViewerState extends State<UrdfViewer> {
           ),
         ),
         if (widget.showAppearanceToggle)
-          Positioned(right: 14, top: 14, child: const AppThemeButton()),
+          Positioned(
+            right: 14,
+            top: 14,
+            child: Row(
+              spacing: 6,
+              children: [
+                RobotColorButton(model: widget.model),
+                const AppThemeButton(),
+              ],
+            ),
+          ),
       ],
     );
   }
 }
+
+final _originalColors = RobotColors();
 
 class _UrdfGpuSurface extends StatefulWidget {
   const _UrdfGpuSurface({super.key, required this.scene});
@@ -218,6 +266,7 @@ class _UrdfGpuSurfaceState extends State<_UrdfGpuSurface>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _three = _SafeThreeJS(
+      loadingWidget: const RobotSceneLoading(label: '正在启动 3D 场景…'),
       onError: (error) {
         if (mounted) setState(() => _error = error);
       },
@@ -227,7 +276,8 @@ class _UrdfGpuSurfaceState extends State<_UrdfGpuSurface>
         clearColor: 0x07121c,
         stencil: false,
       ),
-      setup: () {
+      setup: () async {
+        await widget.scene.loadEnvironment();
         widget.scene.updateCamera(width: _three.width, height: _three.height);
         _three.addAnimationEvent(
           (dt) => widget.scene.animate(dt, reducedMotion: _reducedMotion),
@@ -246,10 +296,7 @@ class _UrdfGpuSurfaceState extends State<_UrdfGpuSurface>
   }
 
   void _updateVisibility() {
-    final visible =
-        _foreground &&
-        TickerMode.of(context) &&
-        ModalRoute.of(context)?.isCurrent != false;
+    final visible = _foreground && TickerMode.of(context);
     if (_three.visible != visible) {
       // three_js also sizes its texture widget from this flag. Rebuild on resume.
       setState(() => _three.visible = visible);
@@ -312,17 +359,21 @@ class _SafeThreeJS extends three.ThreeJS {
     required super.settings,
     required super.setup,
     required super.onSetupComplete,
+    super.loadingWidget,
     super.windowResizeUpdate,
   });
   final void Function(Object) onError;
   bool _closing = false, _initializing = false;
   @override
   Future<void> initPlatformState() async {
-    if (_closing) return;
+    if (_closing || _initializing) return;
     _initializing = true;
+    debugPrint('Robot 3D: initializing renderer');
     try {
       await super.initPlatformState();
-    } catch (error) {
+      debugPrint('Robot 3D: renderer ready');
+    } catch (error, stack) {
+      debugPrint('Robot 3D initialization failed: $error\n$stack');
       if (!_closing) onError(error);
     } finally {
       _initializing = false;

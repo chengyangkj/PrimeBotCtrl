@@ -1,5 +1,5 @@
 name: ros_flutter_gui_app
-description: A new Flutter project.
+description: A ROS 2 controller for Q1 and T1 robots.
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -32,23 +32,15 @@ dependencies:
     sdk: flutter
 
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.2
-
   gamepads: ^0.1.4
   provider: ^6.1.2
   vector_math: ^2.1.4
   three_js: ^0.3.0
   xml: ^6.6.1
-  toast: ^0.3.0
   ros2_client: 0.3.0
   dartssh2: ^2.22.5
   flutter_secure_storage: ^9.2.4
   shared_preferences: ^2.2.3
-  web: ^1.0.0
-  win32: ^5.5.4
-  flutter_launcher_icons: ^0.13.1
   wakelock_plus: ^1.2.8
   package_info_plus: ^8.3.1
   fluttertoast: ^8.2.12
@@ -79,6 +71,7 @@ dependency_overrides:
     path: ./thirdparty/gamepads_windows  # 指向你自定义实现的路径
 
 dev_dependencies:
+  flutter_launcher_icons: ^0.13.1
   flutter_test:
     sdk: flutter
 
@@ -97,20 +90,15 @@ flutter:
   generate: true 
   assets:
     - assets/branding/primebotctrl-icon.png
+    - assets/environment/snow-mountains.jpg
+    - assets/environment/moon-panorama.jpg
+    - assets/environment/moon-soil.jpg
+    - assets/environment/snow-ground.jpg
+    - assets/environment/snow-normal.png
     - assets/robots/q1/
     - assets/robots/q1/meshes/
     - assets/robots/t1/
     - assets/robots/t1/meshes/
-  fonts:
-    - family: GamePad
-      fonts:
-        - asset: assets/icons/gamepad/iconfont.ttf
-    - family: Speed
-      fonts:
-        - asset: assets/icons/speed/iconfont.ttf
-    - family: Battery
-      fonts:
-        - asset: assets/icons/battery/iconfont.ttf
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.

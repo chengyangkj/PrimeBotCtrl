@@ -5,6 +5,63 @@ import 'package:ros_flutter_gui_app/service/rosbridge_install_script.dart';
 import 'package:ros_flutter_gui_app/service/ssh_config.dart';
 
 void main() {
+  test(
+    'launcher loads guarded user bashrc once and preserves arguments',
+    () async {
+      final root = await Directory.systemTemp.createTemp('primebot-bashrc-');
+      try {
+        const config = RobotSshConfig(username: 'robot', password: 'secret');
+        final script = buildRosbridgeInstallScript(config, 9090);
+        final environment = script
+            .split("cat <<'USER_ENV'\n")[1]
+            .split('\nUSER_ENV')[0];
+        final launcher = File('${root.path}/launcher with spaces.sh');
+        await launcher.writeAsString('''
+$environment
+printf 'CONFIG=%s LOADS=%s ARG=%s\\n' "\${FASTRTPS_DEFAULT_PROFILES_FILE:-}" "\${BASHRC_LOADS:-0}" "\$1"
+exit 0
+''');
+        final bashrc = File('${root.path}/.bashrc');
+        await bashrc.writeAsString(r'''
+case $- in *i*) ;; *) return ;; esac
+export FASTRTPS_DEFAULT_PROFILES_FILE='/vendor/new version/dds.xml'
+export BASHRC_LOADS=$((${BASHRC_LOADS:-0} + 1))
+''');
+        final loaded = await Process.run(
+          '/bin/bash',
+          [launcher.path, 'literal argument'],
+          environment: {'HOME': root.path, 'BASHRC_LOADS': '0'},
+        );
+        expect(loaded.exitCode, 0, reason: '${loaded.stderr}');
+        expect(
+          loaded.stdout,
+          contains(
+            'CONFIG=/vendor/new version/dds.xml LOADS=1 ARG=literal argument',
+          ),
+        );
+        expect(script, isNot(contains('ros_dds_configuration.xml')));
+
+        await bashrc.delete();
+        final missing = await Process.run(
+          '/bin/bash',
+          [launcher.path, 'without bashrc'],
+          environment: {
+            'HOME': root.path,
+            'FASTRTPS_DEFAULT_PROFILES_FILE': '/service/dds.xml',
+            'BASHRC_LOADS': '0',
+          },
+        );
+        expect(missing.exitCode, 0, reason: '${missing.stderr}');
+        expect(
+          missing.stdout,
+          contains('CONFIG=/service/dds.xml LOADS=0 ARG=without bashrc'),
+        );
+      } finally {
+        await root.delete(recursive: true);
+      }
+    },
+  );
+
   test('installer script is valid bash and excludes credentials', () async {
     const config = RobotSshConfig(
       username: 'robot',
