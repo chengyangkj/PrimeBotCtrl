@@ -28,6 +28,9 @@ jobs:
           - platform: windows
             runner: windows-2022
             asset: PrimeBotCtrl-windows-x64.zip
+          - platform: macos
+            runner: macos-15
+            asset: PrimeBotCtrl-macos.zip
           - platform: web
             runner: ubuntu-24.04
             asset: PrimeBotCtrl-web.tar.gz
@@ -89,6 +92,12 @@ jobs:
             (Join-Path $PWD.Path $env:RELEASE_ASSET)
           )
 
+      - name: Build macOS app
+        if: matrix.platform == 'macos'
+        run: |
+          flutter build macos --release --no-pub
+          ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/*.app "$RELEASE_ASSET"
+
       - name: Build Web bundle
         if: matrix.platform == 'web'
         run: |
@@ -123,4 +132,5 @@ jobs:
           files: |
             release-assets/PrimeBotCtrl-android.apk
             release-assets/PrimeBotCtrl-windows-x64.zip
+            release-assets/PrimeBotCtrl-macos.zip
             release-assets/PrimeBotCtrl-web.tar.gz
