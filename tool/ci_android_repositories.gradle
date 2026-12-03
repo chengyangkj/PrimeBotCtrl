@@ -7,6 +7,9 @@ gradle.beforeSettings { settings ->
         name = "MavenCentralGoogleMirror"
         url = uri(centralMirror)
     }
+    // Adding any repository replaces Gradle's implicit plugin portal.
+    // Flutter's included build relies on that default for kotlin-dsl.
+    settings.pluginManagement.repositories.gradlePluginPortal()
     settings.dependencyResolutionManagement.repositories.maven {
         name = "MavenCentralGoogleMirror"
         url = uri(centralMirror)
