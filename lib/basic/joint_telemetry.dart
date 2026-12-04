@@ -23,6 +23,8 @@ class JointTelemetry extends ChangeNotifier {
 
   Map<String, double> get positions => _active?.positions ?? const {};
 
+  bool get hasLiveHal => _hal != null && _isLive(_hal!.received);
+
   Set<String> get liveNames {
     final active = _active;
     if (active == null || !_isLive(active.received)) return {};

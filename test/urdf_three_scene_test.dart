@@ -12,6 +12,21 @@ import 'package:three_js/three_js.dart' as three;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('point cloud updates preserve manual camera framing', () {
+    final scene = UrdfThreeScene(
+      UrdfModel.parse('<robot name="test"><link name="root"/></robot>'),
+    );
+    addTearDown(scene.dispose);
+    scene.yaw = 0.7;
+    scene.pitch = 0.4;
+    scene.zoom = 1.8;
+    scene.updateCamera(width: 900, height: 500);
+    final position = scene.camera.position.storage.toList();
+    scene.updateCloud([vm.Vector3(1, 0, 0)]);
+    expect(scene.camera.position.storage.toList(), position);
+    scene.updateCloud([]);
+    expect(scene.camera.position.storage.toList(), position);
+  });
   test('dashboard skyline is visible from default front and rear views', () {
     final scene = UrdfThreeScene(
       UrdfModel.parse('<robot name="test"><link name="root"/></robot>'),
@@ -128,27 +143,6 @@ void main() {
       expect(scene.floorMaterial.uniforms['uSnowNormal']['value'], isNull);
       expect(scene.skyMaterial.uniforms['uSnowPanorama']['value'], isNull);
       expect(scene.skyMaterial.uniforms['uHasMoonPanorama']['value'], 1.0);
-    },
-  );
-
-  test(
-    'fixed camera tracks robot heading through the shortest smooth turn',
-    () {
-      final scene = UrdfThreeScene(
-        UrdfModel.parse('<robot name="test"><link name="root"/></robot>'),
-      );
-      addTearDown(scene.dispose);
-      scene.setFixedView(true);
-      scene.bodyYaw = pi - 0.05;
-      scene.yaw = -0.1;
-      final previous = scene.yaw;
-      scene.animate(0.016);
-      expect((scene.yaw - previous).abs(), lessThan(0.1));
-      for (var i = 0; i < 100; i++) {
-        scene.animate(0.016);
-      }
-      final difference = scene.yaw - scene.bodyYaw - pi;
-      expect(atan2(sin(difference), cos(difference)), closeTo(0, 0.0001));
     },
   );
 

@@ -12,11 +12,27 @@ import 'package:ros_flutter_gui_app/basic/robot_identity.dart';
 import 'package:ros_flutter_gui_app/generated/robot_interfaces/aimdk_msgs.dart'
     as aimdk;
 
-List<RobotMove> _visibleMoves(List<RobotMove> moves) => moves
-    .where(
-      (move) => !move.symbol.contains('MIMIC') && !move.label.contains('模仿'),
-    )
-    .toList();
+const _basicMoveKeys = {
+  '1007:STAND_UP',
+  '201:BIPED_STAND_DEFAULT',
+  '1002:BIPED_WALK_RUN',
+  '1008:LYING_DEFAULT',
+  '1001:STORE_DEFAULT',
+  '2:DAMPING_DEFAULT',
+  '3:QUAD_LIE_DOWN',
+  '10:QUADRUPED_TO_BIPED',
+  '20:BIPED_TO_QUADRUPED',
+  '100:QUADRUPED_RECOVERY',
+  '101:QUADRUPED_STAND_DEFAULT',
+  '102:QUADRUPED_LOCOMOTION_DEFAULT',
+  '110:QUADRUPED_GET_DOWN_DEFAULT',
+  '111:QUADRUPED_SIT_DOWN_DEFAULT',
+  '200:BIPED_RECOVERY',
+  '202:BIPED_LOCOMOTION_DEFAULT',
+};
+
+List<RobotMove> _visibleMoves(List<RobotMove> moves) =>
+    moves.where((move) => _basicMoveKeys.contains(move.key)).toList();
 
 class McActionMenu extends StatefulWidget {
   const McActionMenu({
@@ -137,31 +153,6 @@ class _McActionMenuState extends State<McActionMenu> {
         final prefs = await SharedPreferences.getInstance();
         saved =
             prefs.getStringList('mcSkillSlots.${identity.family.name}') ?? [];
-        final migrationKey =
-            'mcSkillSlots.${identity.family.name}.displayPresetsV2';
-        if (identity.family == RobotFamily.qSeries &&
-            !prefs.containsKey(migrationKey) &&
-            moves.any((move) => move.key == '1010:LIE_FACE_UP') &&
-            moves.any((move) => move.key == '1001:STORE_DEFAULT')) {
-          const replacements = {
-            '1012:BIPED_BLIND_TERRAIN': '1010:LIE_FACE_UP',
-            '1009:LIE_FACE_DOWN': '1001:STORE_DEFAULT',
-            '1008:LYING_DEFAULT': '1001:STORE_DEFAULT',
-          };
-          final used = <String>{};
-          saved = [
-            for (final key in saved)
-              if (used.add(replacements[key] ?? key))
-                replacements[key] ?? key
-              else
-                '',
-          ];
-          await prefs.setStringList(
-            'mcSkillSlots.${identity.family.name}',
-            saved,
-          );
-          await prefs.setBool(migrationKey, true);
-        }
       } catch (_) {}
       if (mounted) {
         setState(() {
@@ -286,16 +277,16 @@ class _McActionMenuState extends State<McActionMenu> {
         ? [
             [1002],
             [1007],
-            [1010],
+            [1008],
             [1001],
             [201, 2],
           ]
         : [
             [1002, 102, 202],
             [1007, 101, 201],
-            [1012, 103, 203],
-            [1010, 1008, 110, 111],
-            [1001, 201, 2],
+            [110, 3, 1008],
+            [111, 1001],
+            [10, 20, 201, 2],
           ];
     for (final ids in presets) {
       for (final id in ids) {
@@ -419,7 +410,7 @@ class _McActionMenuState extends State<McActionMenu> {
                           ),
                         ),
                         key: const ValueKey('all-mc-actions'),
-                        tooltip: '全部动作',
+                        tooltip: '基础动作',
                         onPressed: _sending == null && !_loading ? _all : null,
                         constraints: const BoxConstraints.tightFor(
                           width: 30,
@@ -710,7 +701,7 @@ class _AllMovesSheetState extends State<_AllMovesSheet> {
             children: [
               Expanded(
                 child: Text(
-                  '全部动作 · ${widget.identity.displayName}',
+                  '基础动作 · ${widget.identity.displayName}',
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w600,

@@ -15,7 +15,6 @@ import 'package:ros_flutter_gui_app/basic/surface_motion.dart';
 import 'package:ros_flutter_gui_app/basic/obstacle_cloud.dart';
 import 'package:ros_flutter_gui_app/display/urdf_three_scene.dart';
 import 'app_theme_button.dart';
-import '../service/app_remote_controller.dart';
 
 export 'package:ros_flutter_gui_app/display/urdf_three_scene.dart';
 
@@ -30,8 +29,6 @@ class UrdfViewer extends StatefulWidget {
     this.cloud,
     this.bodyPosture,
     this.motion,
-    this.remote,
-    this.fixedView = false,
     this.showAppearanceToggle = true,
     this.surfaceBuilder,
   });
@@ -40,8 +37,6 @@ class UrdfViewer extends StatefulWidget {
   final ObstacleCloud? cloud;
   final BodyPostureTelemetry? bodyPosture;
   final SurfaceMotion? motion;
-  final AppRemoteController? remote;
-  final bool fixedView;
   final bool showAppearanceToggle;
   // Allows hosts/tests to supply a surface without opening a native GL context.
   final UrdfSurfaceBuilder? surfaceBuilder;
@@ -70,7 +65,6 @@ class _UrdfViewerState extends State<UrdfViewer> {
   }
 
   void _pointerDown(PointerDownEvent event) {
-    _scene.beginManualView();
     _pointers[event.pointer] = event.localPosition;
     _anchorPinch();
   }
@@ -101,6 +95,7 @@ class _UrdfViewerState extends State<UrdfViewer> {
     _createScene();
     _listen();
     _sync();
+    _scene.initializeRearView();
   }
 
   void _createScene() {
@@ -116,17 +111,18 @@ class _UrdfViewerState extends State<UrdfViewer> {
     widget.cloud?.addListener(_syncCloud);
     widget.bodyPosture?.addListener(_syncBody);
     widget.motion?.addListener(_syncMotion);
-    widget.remote?.addListener(_syncRemoteView);
   }
 
   @override
   void didUpdateWidget(covariant UrdfViewer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final previousYaw = _scene.yaw;
+    final previousPitch = _scene.pitch;
+    final previousZoom = _scene.zoom;
     oldWidget.joints.removeListener(_sync);
     oldWidget.cloud?.removeListener(_syncCloud);
     oldWidget.bodyPosture?.removeListener(_syncBody);
     oldWidget.motion?.removeListener(_syncMotion);
-    oldWidget.remote?.removeListener(_syncRemoteView);
     if (oldWidget.model != widget.model) {
       _pointers.clear();
       _scene.dispose();
@@ -134,6 +130,12 @@ class _UrdfViewerState extends State<UrdfViewer> {
     }
     _listen();
     _sync();
+    if (oldWidget.model != widget.model) {
+      _scene.yaw = previousYaw;
+      _scene.pitch = previousPitch;
+      _scene.zoom = previousZoom;
+      _scene.updateCamera();
+    }
   }
 
   void _sync() {
@@ -152,7 +154,6 @@ class _UrdfViewerState extends State<UrdfViewer> {
     }
     _scene.updateBodyPosture(widget.bodyPosture?.value);
     _syncMotion();
-    _syncRemoteView();
     _syncCloud();
   }
 
@@ -164,9 +165,6 @@ class _UrdfViewerState extends State<UrdfViewer> {
   void _syncMotion() => _scene.updateVelocity(
     widget.motion?.value ?? const SurfaceVelocity(0, 0),
   );
-
-  void _syncRemoteView() =>
-      _scene.setRemoteDriving(widget.remote?.phase == RemotePhase.driving);
 
   void _syncCloud() {
     _scene.updateCloud(
@@ -181,7 +179,6 @@ class _UrdfViewerState extends State<UrdfViewer> {
     widget.cloud?.removeListener(_syncCloud);
     widget.bodyPosture?.removeListener(_syncBody);
     widget.motion?.removeListener(_syncMotion);
-    widget.remote?.removeListener(_syncRemoteView);
     _scene.dispose();
     super.dispose();
   }
@@ -191,7 +188,6 @@ class _UrdfViewerState extends State<UrdfViewer> {
     final colors = context.watch<RobotColorProvider?>();
     _scene.setColors(colors?.colors ?? _originalColors);
     _scene.setEditorInset(colors?.editorWidth ?? 0);
-    _scene.setFixedView(widget.fixedView && (colors?.editorWidth ?? 0) == 0);
     _scene.setDark(Theme.of(context).brightness == Brightness.dark);
     return Stack(
       children: [
@@ -206,7 +202,6 @@ class _UrdfViewerState extends State<UrdfViewer> {
             onPointerCancel: _pointerEnd,
             onPointerSignal: (event) {
               if (event is PointerScrollEvent) {
-                _scene.beginManualView();
                 _scene.zoom =
                     (_scene.zoom * math.exp(-event.scrollDelta.dy * 0.0015))
                         .clamp(0.65, 3.0);
@@ -214,7 +209,6 @@ class _UrdfViewerState extends State<UrdfViewer> {
               }
             },
             onPointerPanZoomStart: (_) {
-              _scene.beginManualView();
               _panZoomStartZoom = _scene.zoom;
             },
             onPointerPanZoomUpdate: (event) {

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'ssh_settings_dialog.dart';
 import 'robot_scene_loading.dart';
+import 'robot_preflight_page.dart';
+import 'hal_configuration_page.dart';
 import 'package:ros_flutter_gui_app/service/ssh_private_key.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +11,7 @@ import 'package:ros_flutter_gui_app/provider/ros_channel.dart';
 import 'package:ros_flutter_gui_app/global/setting.dart';
 import 'package:ros_flutter_gui_app/service/ssh_config.dart';
 import 'package:ros_flutter_gui_app/service/rosbridge_installer.dart';
+import 'package:ros_flutter_gui_app/service/robot_preflight_service.dart';
 import 'package:ros_flutter_gui_app/l10n/app_localizations.dart';
 
 class RobotConnectionPage extends StatefulWidget {
@@ -17,11 +20,13 @@ class RobotConnectionPage extends StatefulWidget {
     this.sshStore,
     this.installer,
     this.privateKeyPicker,
+    this.preflightService,
   });
 
   final RobotSshConfigStore? sshStore;
   final RosbridgeInstaller? installer;
   final Future<SshPrivateKeyFile?> Function()? privateKeyPicker;
+  final RobotPreflightService? preflightService;
 
   @override
   State<RobotConnectionPage> createState() => _RobotConnectionPageState();
@@ -41,6 +46,7 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
   ));
   late final RobotSshConfigStore _sshStore;
   late final RosbridgeInstaller _installer;
+  late final RobotPreflightService _preflightService;
   late final Future<bool> _initialization;
   bool _isConnecting = false;
   bool _isInstalling = false;
@@ -53,6 +59,7 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
     super.initState();
     _sshStore = widget.sshStore ?? const RobotSshConfigStore();
     _installer = widget.installer ?? RosbridgeInstaller();
+    _preflightService = widget.preflightService ?? RobotPreflightService();
     _initialization = _initialize();
   }
 
@@ -70,6 +77,7 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
   @override
   void dispose() {
     _installer.dispose();
+    _preflightService.dispose();
     _ipController.dispose();
     _portController.dispose();
     _log.dispose();
@@ -119,7 +127,6 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
   Widget build(BuildContext context) {
     final strings = _strings;
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     return Scaffold(
       body: FutureBuilder<bool>(
         future: _initialization,
@@ -263,40 +270,61 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
                                       ),
                                     ],
                                     const SizedBox(height: 20),
-                                    FilledButton(
-                                      onPressed: _busy ? null : _handleConnect,
-                                      style: FilledButton.styleFrom(
-                                        minimumSize: const Size.fromHeight(50),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            12,
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: FilledButton(
+                                            onPressed: _busy
+                                                ? null
+                                                : _handleConnect,
+                                            style: FilledButton.styleFrom(
+                                              minimumSize: const Size.fromHeight(
+                                                50,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(
+                                                  12,
+                                                ),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              _isInstalling
+                                                  ? strings.installing
+                                                  : _isConnecting
+                                                  ? strings.connecting
+                                                  : strings.connect_robot,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      child:
-                                          (_isConnecting || _isInstalling)
-                                              ? Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  SizedBox(
-                                                    width: 18,
-                                                    height: 18,
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                          strokeWidth: 2,
-                                                          color:
-                                                              colors.onPrimary,
-                                                        ),
-                                                  ),
-                                                  const SizedBox(width: 10),
-                                                  Text(
-                                                    _isInstalling
-                                                        ? strings.installing
-                                                        : strings.connecting,
-                                                  ),
-                                                ],
-                                              )
-                                              : Text(strings.connect_robot),
+                                        const SizedBox(width: 8),
+                                        IconButton.filledTonal(
+                                          key: const ValueKey(
+                                            'connection-manual-check',
+                                          ),
+                                          tooltip:
+                                              Localizations.localeOf(context)
+                                                      .languageCode ==
+                                                  'zh'
+                                              ? '手动检测'
+                                              : 'Run connection checks',
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _handleConnect(
+                                                  forceCheck: true,
+                                                ),
+                                          style: IconButton.styleFrom(
+                                            minimumSize: const Size(50, 50),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(
+                                                12,
+                                              ),
+                                            ),
+                                          ),
+                                          icon: const Icon(
+                                            Icons.fact_check_outlined,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),
@@ -309,11 +337,19 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
                 Positioned(
                   top: 8,
                   right: 8,
-                  child: IconButton(
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (!kIsWeb) IconButton(
+                      key: const ValueKey('hal-configuration-manager'),
+                      tooltip: Localizations.localeOf(context).languageCode == 'zh' ? 'HAL 配置与回滚' : 'HAL configuration and rollback',
+                      onPressed: _busy ? null : _openHalConfiguration,
+                      icon: const Icon(Icons.settings_backup_restore, size: 22),
+                    ),
+                  IconButton(
                     tooltip: strings.setting,
                     onPressed: _busy ? null : _openSettings,
                     icon: const Icon(Icons.settings_outlined, size: 22),
                   ),
+                  ]),
                 ),
               ],
             ),
@@ -338,26 +374,82 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
     });
   }
 
-  Future<void> _handleConnect() async {
+  Future<void> _openHalConfiguration() async {
     if (_busy || !_formKey.currentState!.validate()) return;
     setState(() => _isConnecting = true);
-    bool connected = false;
+    try {
+      final result = await Navigator.of(context).push<HalApplyResult>(MaterialPageRoute(
+        settings: const RouteSettings(name: '/hal-configuration'),
+        builder: (_) => HalConfigurationPage(
+          host: _ipController.text.trim(), service: _preflightService, sshStore: _sshStore,
+          configureSsh: _configureSsh, verifyHost: _verifyHost,
+          onChanged: () async { await globalSetting.clearRobotPreflight(); },
+        ),
+      ));
+      if (mounted && result?.changed == true) _message('配置已更新，请手动重启机器人。');
+    } finally {
+      if (mounted) setState(() => _isConnecting = false);
+    }
+  }
+
+  Future<void> _handleConnect({bool forceCheck = false}) async {
+    if (_busy || !_formKey.currentState!.validate()) return;
+    setState(() => _isConnecting = true);
+    bool ready = false;
     try {
       final host = _ipController.text.trim();
       final port = int.parse(_portController.text);
-      connected = await _connectToRobot(host, port);
+      final channel = context.read<RosChannel>();
+      final endpoint = Uri(scheme: 'ws', host: host, port: port);
+      if (!forceCheck && globalSetting.hasPassedRobotPreflight(endpoint)) {
+        ready = await _connectToRobot(host, port);
+      }
+      if (!ready) {
+        ready =
+            await Navigator.of(context).push<bool>(
+              MaterialPageRoute(
+                settings: const RouteSettings(name: '/connection-checks'),
+                builder: (_) => RobotPreflightPage(
+                  host: host,
+                  port: port,
+                  service: _preflightService,
+                  sshStore: _sshStore,
+                  connect: () => _connectToRobot(host, port),
+                  waitForHal: channel.waitForHalJointState,
+                  configureSsh: _configureSsh,
+                  installBridge: _installBridge,
+                  verifyHost: _verifyHost,
+                  onApprovalReset: () async {
+                    await globalSetting.clearRobotPreflight();
+                  },
+                  onApproved: (halSkipped) async {
+                    if (!channel.isConnected)
+                      throw StateError(_strings.connect_error);
+                    if (!await globalSetting.rememberRobotPreflight(
+                      endpoint,
+                      halSkipped: halSkipped,
+                    )) {
+                      throw StateError('Could not save connection checks');
+                    }
+                  },
+                ),
+              ),
+            ) ??
+            false;
+      }
+      if (ready && !channel.isConnected) {
+        ready = false;
+        _message(_strings.connect_error);
+      }
+      if (!ready) await channel.destroyConnection();
     } catch (error) {
       debugPrint('ROS connection failed: $error');
     } finally {
       if (mounted) setState(() => _isConnecting = false);
     }
     if (!mounted) return;
-    if (connected) {
+    if (ready) {
       Navigator.pushNamed(context, '/robot');
-    } else if (kIsWeb) {
-      _message('${_strings.connect_error}\n${_strings.ssh_web_unsupported}');
-    } else {
-      await _configureSsh();
     }
   }
 
@@ -380,58 +472,23 @@ class _RobotConnectionPageState extends State<RobotConnectionPage> {
     return connected;
   }
 
-  Future<void> _configureSsh() async {
+  Future<RobotSshConfig?> _configureSsh(String host) async {
     setState(() => _isConfiguring = true);
     try {
-      final host = _ipController.text.trim();
       final existing = await _sshStore.load();
-      if (!mounted) return;
-      if (existing != null && existing.isValid) {
-        final action = await showDialog<String>(
-          context: context,
-          builder:
-              (dialogContext) => AlertDialog(
-                title: Text(_strings.bridge_install_title),
-                content: Text(
-                  '${_strings.ssh_reuse_hint}\n\n$host\n${existing.username} · '
-                  '${existing.authMethod == SshAuthMethod.privateKey ? _strings.ssh_auth_private_key : _strings.ssh_auth_password}',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: Text(_strings.ssh_cancel),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext, 'edit'),
-                    child: Text(_strings.ssh_settings),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(dialogContext, 'install'),
-                    child: Text(_strings.install_bridge),
-                  ),
-                ],
-              ),
-        );
-        if (!mounted) return;
-        if (action == 'install') {
-          await _installBridge(existing);
-          return;
-        }
-        if (action != 'edit') return;
-      }
+      if (!mounted) return null;
       final result = await showSshSettingsDialog(
         context: context,
         host: host,
         existing: existing,
         store: _sshStore,
-        allowInstall: true,
+        allowInstall: false,
         privateKeyPicker: widget.privateKeyPicker,
       );
-      if (result != null && result.install && mounted) {
-        await _installBridge(result.config);
-      }
+      return result?.config;
     } catch (error) {
       _message('${_strings.ssh_config_error}: $error');
+      return null;
     } finally {
       if (mounted) setState(() => _isConfiguring = false);
     }

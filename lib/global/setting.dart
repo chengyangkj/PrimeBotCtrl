@@ -391,9 +391,31 @@ class Setting {
     prefs.setString('robotPort', port);
   }
 
-  bool get robotFixedView => prefs.getBool('robotFixedView') ?? true;
-  Future<bool> setRobotFixedView(bool fixed) =>
-      prefs.setBool('robotFixedView', fixed);
+  bool hasPassedRobotPreflight(Uri endpoint) {
+    final raw = prefs.getString('robotPreflightApproval');
+    if (raw == null) return false;
+    try {
+      final record = jsonDecode(raw);
+      return record is Map &&
+          record['endpoint'] == endpoint.toString() &&
+          ['passed', 'skipped'].contains(record['hal']);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> rememberRobotPreflight(
+    Uri endpoint, {
+    required bool halSkipped,
+  }) => prefs.setString(
+    'robotPreflightApproval',
+    jsonEncode({
+      'endpoint': endpoint.toString(),
+      'hal': halSkipped ? 'skipped' : 'passed',
+    }),
+  );
+
+  Future<bool> clearRobotPreflight() => prefs.remove('robotPreflightApproval');
 
   String get obstacleTopic =>
       prefs.getString('obstacleTopic') ?? '/filtered_2d_point_cloud';

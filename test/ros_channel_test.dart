@@ -85,6 +85,58 @@ void main() {
   });
 
   test(
+    'preflight requires valid HAL data rather than upper-body or empty samples',
+    () async {
+      expect(await channel.connect('ws://127.0.0.1:${server.port}'), true);
+      await waitUntil(() => sockets.isNotEmpty);
+      sockets.first.add(
+        jsonEncode({
+          'op': 'publish',
+          'topic': '/upper_body_joint_states',
+          'msg': {
+            'name': ['left_elbow_joint'],
+            'position': [0.5],
+          },
+        }),
+      );
+      await waitUntil(() => channel.joints.positions.isNotEmpty);
+      expect(channel.joints.hasLiveHal, false);
+      sockets.first.add(
+        jsonEncode({
+          'op': 'publish',
+          'topic': '/aima/hal/joint/state',
+          'msg': {'joints': []},
+        }),
+      );
+      expect(
+        await channel.waitForHalJointState(
+          timeout: const Duration(milliseconds: 80),
+        ),
+        false,
+      );
+      final waiting = channel.waitForHalJointState(
+        timeout: const Duration(seconds: 1),
+      );
+      sockets.first.add(
+        jsonEncode({
+          'op': 'publish',
+          'topic': '/aima/hal/joint/state',
+          'msg': {
+            'joints': [
+              {'name': 'left_knee_joint', 'position': 0.4},
+            ],
+          },
+        }),
+      );
+      expect(await waiting, true);
+      expect(channel.joints.hasLiveHal, true);
+      await channel.destroyConnection();
+      expect(channel.joints.hasLiveHal, false);
+      expect(await channel.waitForHalJointState(), false);
+    },
+  );
+
+  test(
     'legacy default odometry migrates while custom topics are preserved',
     () async {
       SharedPreferences.setMockInitialValues({
@@ -276,43 +328,40 @@ void main() {
     },
   );
 
-  test(
-    'HAL replaces the upper body pose without Get calls',
-    () async {
-      expect(await channel.connect('ws://127.0.0.1:${server.port}'), true);
-      await waitUntil(
-        () => messages.where((m) => m['op'] == 'subscribe').length == 6,
-      );
-      sockets.single.add(
-        jsonEncode({
-          'op': 'publish',
-          'topic': '/upper_body_joint_states',
-          'msg': {
-            'name': ['left_elbow_joint', 'right_elbow_joint'],
-            'position': [0.9, 0.6],
-          },
-        }),
-      );
-      await waitUntil(() => channel.joints.positions['leftelbow'] == 0.9);
-      sockets.single.add(
-        jsonEncode({
-          'op': 'publish',
-          'topic': '/aima/hal/joint/state',
-          'msg': {
-            'joints': [
-              {'name': 'left_knee_joint', 'position': 0.7},
-              {'name': 'left_elbow_joint', 'position': 1.2},
-            ],
-          },
-        }),
-      );
-      await waitUntil(() => channel.joints.positions['leftknee'] == 0.7);
-      expect(channel.joints.positions['leftelbow'], 1.2);
-      expect(channel.joints.positions.containsKey('rightelbow'), false);
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-      expect(messages.where((m) => m['op'] == 'call_service'), isEmpty);
-    },
-  );
+  test('HAL replaces the upper body pose without Get calls', () async {
+    expect(await channel.connect('ws://127.0.0.1:${server.port}'), true);
+    await waitUntil(
+      () => messages.where((m) => m['op'] == 'subscribe').length == 6,
+    );
+    sockets.single.add(
+      jsonEncode({
+        'op': 'publish',
+        'topic': '/upper_body_joint_states',
+        'msg': {
+          'name': ['left_elbow_joint', 'right_elbow_joint'],
+          'position': [0.9, 0.6],
+        },
+      }),
+    );
+    await waitUntil(() => channel.joints.positions['leftelbow'] == 0.9);
+    sockets.single.add(
+      jsonEncode({
+        'op': 'publish',
+        'topic': '/aima/hal/joint/state',
+        'msg': {
+          'joints': [
+            {'name': 'left_knee_joint', 'position': 0.7},
+            {'name': 'left_elbow_joint', 'position': 1.2},
+          ],
+        },
+      }),
+    );
+    await waitUntil(() => channel.joints.positions['leftknee'] == 0.7);
+    expect(channel.joints.positions['leftelbow'], 1.2);
+    expect(channel.joints.positions.containsKey('rightelbow'), false);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(messages.where((m) => m['op'] == 'call_service'), isEmpty);
+  });
 
   test(
     'body posture arrives through existing state topic and clears on disconnect',

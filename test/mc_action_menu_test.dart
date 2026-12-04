@@ -10,6 +10,47 @@ import 'package:ros_flutter_gui_app/generated/robot_interfaces/aimdk_msgs.dart'
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('basic T1 sheet keeps both normal shape switches after refresh', (
+    tester,
+  ) async {
+    final sent = <int>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: McActionMenu(
+        loadActions: () async => [
+          ...RobotMove.quadruped.where((move) => move.id >= 10 && move.id <= 22),
+          const RobotMove(999, 'CUSTOM_DANCE', '自定义跳舞'),
+        ],
+        readCurrent: () async => aimdk.McActionInfo(),
+        sendAction: (move) async {
+          sent.add(move.id);
+          return const McActionFeedback(accepted: true, message: '接收');
+        },
+      )),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('all-mc-actions')));
+    await tester.pumpAndSettle();
+    for (var attempt = 0; attempt < 2; attempt++) {
+      expect(tester.widget<GridView>(find.byType(GridView))
+          .childrenDelegate.estimatedChildCount, 2);
+      expect(find.textContaining('带旋转'), findsNothing);
+      expect(find.textContaining('前空翻'), findsNothing);
+      expect(find.text('自定义跳舞'), findsNothing);
+      await tester.tap(find.byTooltip('刷新'));
+      await tester.pumpAndSettle();
+    }
+    for (final label in ['切二足', '切四足']) {
+      final entry = find.descendant(of: find.byType(GridView), matching: find.text(label));
+      await tester.tap(entry);
+      await tester.pump();
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+    }
+    expect(sent, [10, 20]);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
     'skills collapse on remote start and can be expanded while driving',
     (tester) async {
@@ -49,7 +90,7 @@ void main() {
   );
 
   testWidgets(
-    'old terrain and prone slots migrate to executable supine and store actions',
+    'removed skill preferences fall back to basic lying and store actions',
     (tester) async {
       SharedPreferences.setMockInitialValues({
         'mcSkillSlots.qSeries': [
@@ -78,14 +119,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('越障'), findsNothing);
       expect(find.text('俯卧'), findsNothing);
-      for (final label in ['仰躺', '收纳']) {
+      for (final label in ['躺姿', '收纳']) {
         await tester.tap(find.text(label));
         await tester.pump();
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
       }
       expect(sent.map((m) => m.key), [
-        '1010:LIE_FACE_UP',
+        '1008:LYING_DEFAULT',
         '1001:STORE_DEFAULT',
       ]);
       await tester.pumpWidget(const SizedBox());
@@ -132,7 +173,7 @@ void main() {
       expect(find.text('模仿动作'), findsNothing);
       final chosen = find.descendant(
         of: find.byKey(const ValueKey('skill-replacement-picker')),
-        matching: find.text('入座'),
+        matching: find.text('倒地站起'),
       );
       await tester.tap(chosen);
       await tester.pumpAndSettle();
@@ -140,7 +181,7 @@ void main() {
       final replaced = tester
           .widgetList<GameSkillButton>(find.byType(GameSkillButton))
           .firstWhere((b) => b.primary);
-      expect(replaced.move.id, 1016);
+      expect(replaced.move.id, 200);
       expect(
         (await SharedPreferences.getInstance())
             .getStringList('mcSkillSlots.qSeries')!
@@ -164,7 +205,7 @@ void main() {
             .firstWhere((b) => b.primary)
             .move
             .id,
-        1016,
+        200,
       );
       await tester.pumpWidget(const SizedBox());
     },

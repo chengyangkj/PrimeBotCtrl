@@ -374,6 +374,35 @@ class RosChannel {
     await _closeClient();
   }
 
+  bool get isConnected => _client?.isConnected == true;
+
+  Future<bool> waitForHalJointState({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    if (joints.hasLiveHal) return true;
+    if (_client?.isConnected != true) return false;
+    final received = Completer<bool>();
+    void check() {
+      if (received.isCompleted) return;
+      if (joints.hasLiveHal)
+        received.complete(true);
+      else if (_client?.isConnected != true)
+        received.complete(false);
+    }
+
+    joints.addListener(check);
+    final timer = Timer(timeout, () {
+      if (!received.isCompleted) received.complete(false);
+    });
+    try {
+      check();
+      return await received.future;
+    } finally {
+      timer.cancel();
+      joints.removeListener(check);
+    }
+  }
+
   void dispose() {
     _disposed = true;
     joints.dispose();

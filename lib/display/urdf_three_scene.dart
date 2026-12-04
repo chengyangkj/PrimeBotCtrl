@@ -195,7 +195,6 @@ class UrdfThreeScene {
   double groundOffset = 0;
   static const defaultPitch = 0.05, defaultZoom = 1.35;
   double yaw = math.pi, pitch = defaultPitch, zoom = defaultZoom;
-  bool fixedView = false, _followingView = false, _remoteDriving = false;
   bool _hasPose = false, _disposed = false;
   BodyPosture? _bodyPosture;
   double? _lastMeasuredYaw;
@@ -419,40 +418,20 @@ class UrdfThreeScene {
   double _editorInset = 0, _targetEditorInset = 0;
   double? _viewportWidth, _viewportHeight;
 
-  void setFixedView(bool value) {
-    if (fixedView == value) return;
-    fixedView = value;
-    _followingView = value;
-  }
-
-  void beginManualView() => _followingView = false;
-
-  void setRemoteDriving(bool value) {
-    if (value && !_remoteDriving && fixedView) _followingView = true;
-    _remoteDriving = value;
+  void initializeRearView() {
+    yaw = bodyYaw + math.pi;
+    pitch = defaultPitch;
+    zoom = defaultZoom;
+    updateCamera();
   }
 
   void setEditorInset(double inset) => _targetEditorInset = inset;
 
   void _animateCamera(double dt, bool reducedMotion) {
-    final targetYaw = _followingView ? bodyYaw + math.pi : yaw;
-    final targetPitch = _followingView ? defaultPitch : pitch;
-    final targetZoom = _followingView ? defaultZoom : zoom;
-    final yawDelta = math.atan2(
-      math.sin(targetYaw - yaw),
-      math.cos(targetYaw - yaw),
-    );
-    if (yawDelta.abs() < 0.00001 &&
-        (targetPitch - pitch).abs() < 0.00001 &&
-        (targetZoom - zoom).abs() < 0.00001 &&
-        (_targetEditorInset - _editorInset).abs() < 0.01)
-      return;
+    if ((_targetEditorInset - _editorInset).abs() < 0.01) return;
     final blend = reducedMotion
         ? 1.0
         : 1.0 - math.exp(-dt.clamp(0.0, 0.1) * 6.0);
-    yaw += yawDelta * blend;
-    pitch += (targetPitch - pitch) * blend;
-    zoom += (targetZoom - zoom) * blend;
     _editorInset += (_targetEditorInset - _editorInset) * blend;
     updateCamera();
   }
@@ -477,11 +456,7 @@ class UrdfThreeScene {
         height,
       );
     }
-    final distance =
-        (fixedView || cloud.isEmpty
-            ? radius * 4.1
-            : math.max(radius * 4.1, 3.0)) /
-        zoom;
+    final distance = radius * 4.1 / zoom;
     camera.position.setValues(
       center.x + distance * math.cos(yaw) * math.cos(pitch),
       center.y + distance * math.sin(yaw) * math.cos(pitch),

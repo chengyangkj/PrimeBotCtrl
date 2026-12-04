@@ -40,10 +40,10 @@ class RobotMove {
 
   static const quadruped = [
     RobotMove(3, 'QUAD_LIE_DOWN', '四足躺下', common: true),
-    RobotMove(10, 'QUADRUPED_TO_BIPED', '四足切换两足形态-常规', common: true),
+    RobotMove(10, 'QUADRUPED_TO_BIPED', '切二足', common: true),
     RobotMove(11, 'QUADRUPED_TO_BIPED_ROTATE', '四足切换两足形态-带旋转'),
     RobotMove(12, 'QUADRUPED_TO_BIPED_FRONTFLIP', '四足切换双足形态-前空翻'),
-    RobotMove(20, 'BIPED_TO_QUADRUPED', '两足切换四足形态-常规', common: true),
+    RobotMove(20, 'BIPED_TO_QUADRUPED', '切四足', common: true),
     RobotMove(21, 'BIPED_TO_QUADRUPED_ROTATE', '两足切换四足形态-旋转'),
     RobotMove(22, 'BIPED_TO_QUADRUPED_FRONTFLIP', '两足切换四足形态-前空翻'),
     RobotMove(100, 'QUADRUPED_RECOVERY', '倒地四足站起'),

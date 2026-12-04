@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
+import 'package:ros_flutter_gui_app/global/setting.dart';
 import 'package:ros_flutter_gui_app/service/ssh_private_key.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,25 @@ import 'package:ros_flutter_gui_app/provider/them_provider.dart';
 import 'package:ros_flutter_gui_app/provider/ros_channel.dart';
 import 'package:ros_flutter_gui_app/service/rosbridge_installer.dart';
 import 'package:ros_flutter_gui_app/service/ssh_config.dart';
+import 'package:ros_flutter_gui_app/service/robot_preflight_service.dart';
+
+class FakePreflightService extends RobotPreflightService {
+  @override
+  Future<HalInspection> inspectHal({
+    required String host,
+    required RobotSshConfig config,
+    required Future<bool> Function(String) verifyHost,
+  }) async => const HalInspection('v2d1', [], [], series: 'T1');
+  @override
+  Future<BridgeInspection> inspectBridge({
+    required String host,
+    required RobotSshConfig config,
+    required Future<bool> Function(String) verifyHost,
+  }) async => const BridgeInspection(
+    installed: false,
+    detail: 'rosbridge_server missing',
+  );
+}
 
 class FakeSshStore extends RobotSshConfigStore {
   FakeSshStore(this.config);
@@ -26,19 +47,69 @@ class FakeSshStore extends RobotSshConfigStore {
 class FailedRosChannel extends RosChannel {
   FailedRosChannel() : super(autoConnect: false);
   String? requestedUrl;
+  int connectCalls = 0;
   @override
   Future<bool> connect(String url) async {
     requestedUrl = url;
+    connectCalls++;
     return false;
   }
 }
 
 class SuccessfulRosChannel extends FailedRosChannel {
+  int halChecks = 0;
+  bool halAvailable = true;
+  @override
+  bool get isConnected => true;
+  @override
+  Future<bool> waitForHalJointState({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    halChecks++;
+    return halAvailable;
+  }
+
   @override
   Future<bool> connect(String url) async {
     requestedUrl = url;
+    connectCalls++;
     return true;
   }
+}
+
+Future<void> pumpCheckPage(
+  WidgetTester tester,
+  FailedRosChannel channel,
+) async {
+  SharedPreferences.setMockInitialValues({'robotIp': '192.168.8.10'});
+  PackageInfo.setMockInitialValues(
+    appName: 'test',
+    packageName: 'test',
+    version: 'test',
+    buildNumber: '1',
+    buildSignature: '',
+  );
+  await tester.pumpWidget(
+    Provider<RosChannel>.value(
+      value: channel,
+      child: MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        routes: {'/robot': (_) => const Scaffold(body: Text('Robot opened'))},
+        home: RobotConnectionPage(
+          sshStore: FakeSshStore(null),
+          preflightService: FakePreflightService(),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> returnToConnection(WidgetTester tester) async {
+  tester.state<NavigatorState>(find.byType(Navigator)).pop();
+  await tester.pumpAndSettle();
 }
 
 class FakeInstaller extends RosbridgeInstaller {
@@ -61,7 +132,171 @@ class FakeInstaller extends RosbridgeInstaller {
   }
 }
 
+Future<void> openPreflightSsh(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('preflight-bridge-details')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('preflight-ssh-settings')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'HAL configuration manager is available independently of ROS connection',
+    (tester) async {
+      final channel = FailedRosChannel();
+      await pumpCheckPage(tester, channel);
+      // Configure credentials from the manager; no ROS connection is required.
+      await tester.tap(find.byKey(const ValueKey('hal-configuration-manager')));
+      await tester.pumpAndSettle();
+      final fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(0), 'run');
+      await tester.enterText(fields.at(1), 'secret');
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('hal-configuration-page')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('hal-config-rollback')), findsOneWidget);
+      expect(channel.connectCalls, 0);
+      await tester.pumpWidget(const SizedBox());
+      channel.dispose();
+    },
+  );
+  testWidgets(
+    'passed checks are remembered and the same endpoint connects without rechecking',
+    (tester) async {
+      final channel = SuccessfulRosChannel();
+      await pumpCheckPage(tester, channel);
+      await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
+      await tester.pumpAndSettle();
+      expect(channel.halChecks, 1);
+      final endpoint = Uri.parse('ws://192.168.8.10:9090');
+      expect(globalSetting.hasPassedRobotPreflight(endpoint), true);
+      final restored = Setting();
+      await restored.init();
+      expect(restored.hasPassedRobotPreflight(endpoint), true);
+      await tester.pumpAndSettle();
+      await returnToConnection(tester);
+      await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
+      await tester.pumpAndSettle();
+      expect(find.text('Robot opened'), findsOneWidget);
+      expect(find.byKey(const ValueKey('robot-preflight-page')), findsNothing);
+      expect(channel.halChecks, 1);
+      expect(channel.connectCalls, 2);
+      await tester.pumpWidget(const SizedBox());
+      channel.dispose();
+    },
+  );
+
+  testWidgets(
+    'skipping HAL saves approval and manual checks remain available',
+    (tester) async {
+      final channel = SuccessfulRosChannel()..halAvailable = false;
+      await pumpCheckPage(tester, channel);
+      await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('preflight-continue')), findsNothing);
+      final skip = find.byKey(const ValueKey('preflight-skip-hal'));
+      await tester.ensureVisible(skip);
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+      expect(
+        jsonDecode(
+          globalSetting.prefs.getString('robotPreflightApproval')!,
+        )['hal'],
+        'skipped',
+      );
+      expect(find.text('Robot opened'), findsOneWidget);
+      await tester.pumpAndSettle();
+      await returnToConnection(tester);
+      await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
+      await tester.pumpAndSettle();
+      expect(find.text('Robot opened'), findsOneWidget);
+      expect(channel.halChecks, 1);
+      await returnToConnection(tester);
+      await tester.tap(find.byKey(const ValueKey('connection-manual-check')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('robot-preflight-page')),
+        findsOneWidget,
+      );
+      expect(channel.halChecks, 2);
+      expect(
+        find.byKey(const ValueKey('preflight-enable-hal')),
+        findsOneWidget,
+      );
+      expect(
+        globalSetting.hasPassedRobotPreflight(
+          Uri.parse('ws://192.168.8.10:9090'),
+        ),
+        false,
+      );
+      await tester.pumpWidget(const SizedBox());
+      channel.dispose();
+    },
+  );
+
+  testWidgets('changing the IP or port starts new checks', (tester) async {
+    final channel = SuccessfulRosChannel();
+    await pumpCheckPage(tester, channel);
+    await globalSetting.rememberRobotPreflight(
+      Uri.parse('ws://192.168.8.10:9090'),
+      halSkipped: false,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('ros-ip')),
+      '192.168.8.11',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
+    await tester.pumpAndSettle();
+    expect(find.text('Robot opened'), findsOneWidget);
+    expect(channel.halChecks, 1);
+    expect(
+      globalSetting.hasPassedRobotPreflight(
+        Uri.parse('ws://192.168.8.10:9090'),
+      ),
+      false,
+    );
+    await tester.pumpAndSettle();
+    await returnToConnection(tester);
+    await tester.tap(find.byKey(const ValueKey('port-settings')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(1), '9091');
+    await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
+    await tester.pumpAndSettle();
+    expect(channel.halChecks, 2);
+    expect(find.text('Robot opened'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    channel.dispose();
+  });
+
+  testWidgets(
+    'a failed cached connection falls back to checks and clears its approval',
+    (tester) async {
+      final channel = FailedRosChannel();
+      await pumpCheckPage(tester, channel);
+      final endpoint = Uri.parse('ws://192.168.8.10:9090');
+      await globalSetting.rememberRobotPreflight(endpoint, halSkipped: true);
+      await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('robot-preflight-page')),
+        findsOneWidget,
+      );
+      expect(globalSetting.hasPassedRobotPreflight(endpoint), false);
+      expect(
+        find.byKey(const ValueKey('preflight-enable-bridge')),
+        findsOneWidget,
+      );
+      expect(find.text('Robot opened'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      channel.dispose();
+    },
+  );
   testWidgets('connection page keeps edited address after theme changes', (
     tester,
   ) async {
@@ -78,16 +313,15 @@ void main() {
       ChangeNotifierProvider.value(
         value: theme,
         child: Consumer<ThemeProvider>(
-          builder:
-              (context, provider, _) => MaterialApp(
-                themeMode: provider.themeMode,
-                theme: ThemeData.light(),
-                darkTheme: ThemeData.dark(),
-                locale: const Locale('zh'),
-                localizationsDelegates: AppLocalizations.localizationsDelegates,
-                supportedLocales: AppLocalizations.supportedLocales,
-                home: const RobotConnectionPage(),
-              ),
+          builder: (context, provider, _) => MaterialApp(
+            themeMode: provider.themeMode,
+            theme: ThemeData.light(),
+            darkTheme: ThemeData.dark(),
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const RobotConnectionPage(),
+          ),
         ),
       ),
     );
@@ -137,6 +371,7 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: RobotConnectionPage(
+              preflightService: FakePreflightService(),
               installer: installer,
               sshStore: FakeSshStore(
                 const RobotSshConfig(username: 'robot', password: 'secret'),
@@ -154,11 +389,14 @@ void main() {
       expect(find.byType(TextFormField), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('robot-preflight-page')),
+        findsOneWidget,
+      );
       expect(installer.requestedPort, isNull);
       expect(channel.requestedUrl, 'ws://127.0.0.1:9092');
       expect(find.text('用户名'), findsNothing);
-      await tester.tap(find.text('一键安装并启动'));
+      await tester.tap(find.byKey(const ValueKey('preflight-enable-bridge')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(installer.requestedPort, 9092);
@@ -181,7 +419,7 @@ void main() {
         find.textContaining('Downloading robot packages...'),
         findsOneWidget,
       );
-      await tester.binding.setSurfaceSize(const Size(390, 520));
+      await tester.binding.setSurfaceSize(const Size(700, 390));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pump();
       expect(closeButton.hitTestable(), findsOneWidget);
@@ -211,7 +449,10 @@ void main() {
         find.textContaining('Downloading robot packages...'),
         findsNothing,
       );
-      expect(find.widgetWithText(FilledButton, '连接机器人'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('robot-preflight-page')),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
       channel.dispose();
     },
@@ -241,6 +482,7 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: RobotConnectionPage(
+            preflightService: FakePreflightService(),
             sshStore: FakeSshStore(null),
             installer: installer,
           ),
@@ -250,13 +492,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
     await tester.pumpAndSettle();
+    await openPreflightSsh(tester);
+    await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.text('自动安装ROS bridge'), findsOneWidget);
+    expect(find.text('自动安装ROS bridge'), findsNothing);
     expect(find.text('用户名'), findsOneWidget);
     expect(find.text('密码（同时用于 sudo）'), findsOneWidget);
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.text('取消').hitTestable().last);
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byKey(const ValueKey('robot-preflight-page')), findsOneWidget);
     expect(installer.requestedPort, isNull);
     await tester.pumpWidget(const SizedBox());
     channel.dispose();
@@ -276,12 +520,18 @@ void main() {
           locale: const Locale('zh'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: RobotConnectionPage(sshStore: store, installer: installer),
+          home: RobotConnectionPage(
+            preflightService: FakePreflightService(),
+            sshStore: store,
+            installer: installer,
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
+    await tester.pumpAndSettle();
+    await openPreflightSsh(tester);
     await tester.pumpAndSettle();
     final dialog = find.byType(AlertDialog);
     final fields = find.descendant(
@@ -293,7 +543,7 @@ void main() {
     await tester.enterText(fields.at(1), 'secret');
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byKey(const ValueKey('robot-preflight-page')), findsOneWidget);
     expect(store.config?.username, 'robot');
     expect(installer.requestedPort, isNull);
     await tester.pumpWidget(const SizedBox());
@@ -330,6 +580,7 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: RobotConnectionPage(
+              preflightService: FakePreflightService(),
               sshStore: store,
               installer: installer,
               privateKeyPicker: () async => selections.removeAt(0),
@@ -339,6 +590,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
+      await tester.pumpAndSettle();
+      await openPreflightSsh(tester);
       await tester.pumpAndSettle();
       await tester.enterText(
         find
@@ -411,10 +664,11 @@ void main() {
       expect(store.config!.sudoPassword, 'sudo-secret');
       expect(store.config!.password, isEmpty);
       expect(installer.requestedPort, isNull);
-      expect(find.byType(AlertDialog), findsNothing);
-      await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('SSH 配置'));
+      expect(
+        find.byKey(const ValueKey('robot-preflight-page')),
+        findsOneWidget,
+      );
+      await openPreflightSsh(tester);
       await tester.pumpAndSettle();
       expect(find.text('id_ed25519'), findsOneWidget);
       expect(
@@ -435,7 +689,7 @@ void main() {
             .text,
         'sudo-secret',
       );
-      await tester.tap(find.text('取消'));
+      await tester.tap(find.text('取消').hitTestable().last);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -474,7 +728,11 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             routes: {'/setting': (_) => SettingsPage(sshStore: store)},
-            home: RobotConnectionPage(sshStore: store, installer: installer),
+            home: RobotConnectionPage(
+              preflightService: FakePreflightService(),
+              sshStore: store,
+              installer: installer,
+            ),
           ),
         ),
       );
@@ -519,9 +777,13 @@ void main() {
       await tester.enterText(find.byType(TextFormField).first, '192.168.9.99');
       await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('preflight-bridge-details')));
+      await tester.pumpAndSettle();
       expect(find.textContaining('updated-user'), findsOneWidget);
+      await tester.tap(find.text('关闭').hitTestable().last);
+      await tester.pumpAndSettle();
       expect(find.text('用户名'), findsNothing);
-      await tester.tap(find.text('一键安装并启动'));
+      await tester.tap(find.byKey(const ValueKey('preflight-enable-bridge')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(installer.requestedConfig!.password, 'updated-password');
@@ -549,12 +811,17 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           routes: {'/robot': (_) => const Scaffold(body: Text('Robot opened'))},
-          home: RobotConnectionPage(sshStore: FakeSshStore(null)),
+          home: RobotConnectionPage(
+            preflightService: FakePreflightService(),
+            sshStore: FakeSshStore(null),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '连接机器人'));
+    await tester.pumpAndSettle();
+    expect(find.text('Robot opened'), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.text('Robot opened'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
