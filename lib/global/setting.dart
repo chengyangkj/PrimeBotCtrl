@@ -391,6 +391,10 @@ class Setting {
     prefs.setString('robotPort', port);
   }
 
+  bool get robotFixedView => prefs.getBool('robotFixedView') ?? true;
+  Future<bool> setRobotFixedView(bool fixed) =>
+      prefs.setBool('robotFixedView', fixed);
+
   String get obstacleTopic =>
       prefs.getString('obstacleTopic') ?? '/filtered_2d_point_cloud';
   Future<bool> setObstacleTopic(String topic) =>

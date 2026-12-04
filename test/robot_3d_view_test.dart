@@ -18,6 +18,7 @@ import 'package:ros_flutter_gui_app/page/robot_main_page.dart';
 import 'package:ros_flutter_gui_app/page/urdf_viewer.dart';
 import 'package:ros_flutter_gui_app/page/mc_action_menu.dart';
 import 'package:ros_flutter_gui_app/page/robot_color_editor.dart';
+import 'package:ros_flutter_gui_app/page/robot_view_mode_button.dart';
 import 'package:ros_flutter_gui_app/service/app_remote_controller.dart';
 import 'package:ros_flutter_gui_app/provider/robot_color_provider.dart';
 import 'package:ros_flutter_gui_app/provider/ros_channel.dart';
@@ -40,6 +41,52 @@ class _ViewChannel extends RosChannel {
 }
 
 void main() {
+  testWidgets('view mode preference restores both modes when reopening', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    PackageInfo.setMockInitialValues(
+      appName: 'test',
+      packageName: 'test',
+      version: 'test',
+      buildNumber: '1',
+      buildSignature: '',
+    );
+    await globalSetting.init();
+    final channel = _ViewChannel('unknown');
+    Widget page() => Provider<RosChannel>.value(
+      value: channel,
+      child: MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const RobotMainPage(),
+      ),
+    );
+    bool fixed() => tester
+        .widget<RobotViewModeButton>(find.byType(RobotViewModeButton))
+        .fixed;
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    expect(fixed(), true);
+    for (final mode in [false, true]) {
+      await tester.tap(find.byKey(const ValueKey('robot-view-mode-toggle')));
+      await tester.pumpAndSettle();
+      expect(fixed(), mode);
+      expect(globalSetting.prefs.getBool('robotFixedView'), mode);
+      await tester.pumpWidget(const SizedBox());
+      final restored = Setting();
+      await restored.init();
+      expect(restored.robotFixedView, mode);
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(fixed(), mode);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    channel.dispose();
+  });
+
   testWidgets(
     'fixed mode permits manual viewing and smoothly returns on remote start',
     (tester) async {
@@ -392,6 +439,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('robot-view-mode-toggle')));
         await tester.pump();
         expect(gpuScene.fixedView, false);
+        expect(globalSetting.robotFixedView, false);
         final previousYaw = gpuScene.yaw;
         final swipe = await tester.startGesture(const Offset(400, 160));
         await swipe.moveBy(const Offset(60, 0));
@@ -426,6 +474,8 @@ void main() {
         expect(viewer.key, ValueKey(editingKind));
         expect(identical(editor.model, viewer.model), true);
         expect(gpuScene.fixedView, false);
+        // The editor's temporary free camera must not change the preference.
+        expect(globalSetting.robotFixedView, true);
         expect(
           find.byKey(const ValueKey('robot-front-pick-surface')),
           findsNothing,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:ros_flutter_gui_app/basic/urdf_model.dart';
 import 'package:ros_flutter_gui_app/basic/robot_identity.dart';
+import 'package:ros_flutter_gui_app/global/setting.dart';
 import 'package:ros_flutter_gui_app/provider/ros_channel.dart';
 import 'damping_button.dart';
 import 'app_theme_button.dart';
@@ -29,7 +30,13 @@ class _RobotMainPageState extends State<RobotMainPage>
   @override
   void initState() {
     super.initState();
+    _fixedView = globalSetting.robotFixedView;
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _toggleViewMode() {
+    setState(() => _fixedView = !_fixedView);
+    unawaited(globalSetting.setRobotFixedView(_fixedView));
   }
 
   void _updateCloud() => unawaited(
@@ -173,7 +180,7 @@ class _RobotMainPageState extends State<RobotMainPage>
               children: [
                 RobotViewModeButton(
                   fixed: _fixedView,
-                  onPressed: () => setState(() => _fixedView = !_fixedView),
+                  onPressed: _toggleViewMode,
                 ),
                 _colorButton(channel),
                 const AppThemeButton(),
