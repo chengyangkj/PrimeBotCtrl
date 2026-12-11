@@ -11,6 +11,9 @@ import 'robot_ground_shader.dart';
 import 'robot_sky_shader.dart';
 import 'robot_atmosphere_shader.dart';
 import 'robot_surface.dart';
+import 'robot_charging_effect.dart';
+import 'robot_charging_glow.dart';
+import '../basic/battery_telemetry.dart';
 
 /// GPU geometry is immutable. Telemetry changes only link matrices and uniforms.
 class UrdfThreeScene {
@@ -45,8 +48,11 @@ class UrdfThreeScene {
         _coloredMeshes[part.key] = object;
         object.matrix.storage.setAll(0, visual.origin.storage);
         link.add(object);
+        chargingGlow.addTo(link, geometry, visual.origin);
       }
     }
+    charging = RobotChargingEffect(model);
+    scene.add(charging.group);
     floorMaterial = three.ShaderMaterial.fromMap({
       'uniforms': <String, dynamic>{
         'uDark': {'value': 1.0},
@@ -142,6 +148,8 @@ class UrdfThreeScene {
   final scene = three.Scene();
   final camera = three.PerspectiveCamera(42, 1, 0.01, 250);
   final robot = three.Group();
+  final chargingGlow = RobotChargingGlow();
+  bool _chargingSession = false;
   final links = <String, three.Group>{};
   final _geometries = <String, three.BufferGeometry>{};
   final _materials = <int, three.Material>{};
@@ -180,6 +188,24 @@ class UrdfThreeScene {
       });
 
   late final three.Mesh floor;
+  late final RobotChargingEffect charging;
+
+  void updateBattery(BatteryTelemetry? battery) {
+    if (_disposed) return;
+    final chargingNow = battery?.chargeState == BatteryChargeState.charging;
+    final full = battery?.chargeState == BatteryChargeState.full;
+    final percentage = full ? 100.0 : battery?.percentage;
+    final completed = _chargingSession &&
+        battery?.chargeState == BatteryChargeState.idle &&
+        (percentage ?? 0) >= 100;
+    _chargingSession = chargingNow || full || completed;
+    charging.setCharging(chargingNow);
+    chargingGlow.setCharge(
+      enabled: _chargingSession && percentage != null && percentage.isFinite,
+      percentage: percentage ?? 0,
+      flowActive: chargingNow,
+    );
+  }
   late final RobotSurface surface;
   SurfaceVelocity velocity = const SurfaceVelocity(0, 0);
   late final three.ShaderMaterial floorMaterial;
@@ -307,6 +333,12 @@ class UrdfThreeScene {
       },
     );
     groundOffset = -bounds.min.z;
+    chargingGlow.setHeightBounds(0, bounds.max.z + groundOffset);
+    charging.updateAnchor(
+      vm.Matrix4.translationValues(0, 0, groundOffset)
+        ..multiply(bodyRotation)
+        ..multiply(transforms[charging.link]!),
+    );
     for (final object in [robot, pointCloud]) {
       object.matrixAutoUpdate = false;
       object.position.z = groundOffset;
@@ -563,6 +595,9 @@ class UrdfThreeScene {
   void animate(double dt, {bool reducedMotion = false}) {
     if (_disposed) return;
     _animateCamera(dt, reducedMotion);
+    charging.animate(dt, reducedMotion: reducedMotion);
+    chargingGlow.animate(dt, reducedMotion: reducedMotion,
+      flowTime: charging.flowTime, arrivalPulse: charging.arrivalPulse);
     if (reducedMotion) return;
     surface.animate(dt, velocity.forward, velocity.lateral, bodyYaw);
     _skyTime += dt.clamp(0.0, 0.1);
@@ -577,6 +612,8 @@ class UrdfThreeScene {
     _disposed = true;
     _environmentGeneration++;
     _releaseEnvironment();
+    scene.remove(charging.group);
+    charging.dispose();
     scene.dispose();
     camera.dispose();
     links.clear();

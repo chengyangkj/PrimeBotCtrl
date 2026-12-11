@@ -6,6 +6,7 @@ import 'package:ros_flutter_gui_app/basic/surface_motion.dart';
 import 'package:ros_flutter_gui_app/basic/urdf_model.dart';
 import 'package:ros_flutter_gui_app/basic/joint_telemetry.dart';
 import 'package:ros_flutter_gui_app/basic/body_posture.dart';
+import 'package:ros_flutter_gui_app/basic/battery_telemetry.dart';
 import 'package:ros_flutter_gui_app/page/urdf_viewer.dart';
 
 Future<void> main() async {
@@ -37,6 +38,11 @@ class _PreviewState extends State<_Preview> {
   final _joints = JointTelemetry();
   final _bodyPosture = BodyPostureTelemetry();
   final _motion = SurfaceMotion();
+  final _battery = ValueNotifier<BatteryTelemetry?>(
+    const bool.fromEnvironment('PREVIEW_CHARGING')
+        ? const BatteryTelemetry(isBms: true, percentage: 50, chargeState: BatteryChargeState.charging)
+        : null,
+  );
   Timer? _motionTimer;
   double _walking = 0;
   @override
@@ -49,7 +55,7 @@ class _PreviewState extends State<_Preview> {
   }
 
   int _poseTime = 0;
-  String _kind = 't1';
+  String _kind = const String.fromEnvironment('PREVIEW_KIND', defaultValue: 't1');
   bool _lying = false;
   late Future<UrdfModel> _model = UrdfModel.load(_kind);
   @override
@@ -58,6 +64,7 @@ class _PreviewState extends State<_Preview> {
     _bodyPosture.dispose();
     _motionTimer?.cancel();
     _motion.dispose();
+    _battery.dispose();
     super.dispose();
   }
 
@@ -105,6 +112,7 @@ class _PreviewState extends State<_Preview> {
                     joints: _joints,
                     bodyPosture: _kind == 'q1' ? _bodyPosture : null,
                     motion: _motion,
+                    battery: _battery,
                   )
                 : const Center(child: CircularProgressIndicator()),
           ),
@@ -114,6 +122,15 @@ class _PreviewState extends State<_Preview> {
           top: 70,
           child: Row(
             children: [
+              IconButton(
+                onPressed: () => setState(() {
+                  _battery.value = _battery.value == null
+                      ? const BatteryTelemetry(isBms: true, percentage: 50, chargeState: BatteryChargeState.charging)
+                      : null;
+                }),
+                icon: Icon(Icons.bolt, color: _battery.value == null ? null : Colors.green),
+                tooltip: '充电预览',
+              ),
               TextButton(
                 onPressed: () => setState(() {
                   _kind = _kind == 't1' ? 'q1' : 't1';
@@ -152,6 +169,26 @@ class _PreviewState extends State<_Preview> {
             ],
           ),
         ),
+        if (_battery.value != null)
+          Positioned(
+            right: 16,
+            top: 125,
+            child: SizedBox(
+              width: 220,
+              child: Row(children: [
+                Text('${_battery.value!.percentage?.round() ?? 50}%'),
+                Expanded(child: Slider(
+                  value: _battery.value!.percentage ?? 50,
+                  min: 0, max: 100, divisions: 10,
+                  onChanged: (value) => setState(() {
+                    _battery.value = BatteryTelemetry(isBms: true,
+                      percentage: value,
+                      chargeState: value == 100 ? BatteryChargeState.full : BatteryChargeState.charging);
+                  }),
+                )),
+              ]),
+            ),
+          ),
       ],
     ),
   );

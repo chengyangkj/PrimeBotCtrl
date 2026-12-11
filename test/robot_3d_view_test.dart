@@ -329,7 +329,7 @@ void main() {
           tester
               .widget<Text>(find.byKey(const ValueKey('current-mc-action')))
               .data,
-          series == 'Q1' ? '走跑' : '四足行走/奔跑模式',
+          series == 'Q1' ? '走跑' : '四足走跑',
         );
         expect(
           tester

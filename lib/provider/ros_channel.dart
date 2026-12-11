@@ -463,6 +463,8 @@ class RosChannel {
 
   Future<RobotIdentity> getRobotIdentity() async {
     final client = _connectedClient();
+    final cached = robotIdentity.value;
+    if (cached != null && cached.family != RobotFamily.unknown) return cached;
     final result = await client
         .callService<aimdk.GetRobotInfoRequest, aimdk.GetRobotInfoResponse>(
           '$mcServicePrefix/GetRobotInfo',
@@ -481,21 +483,8 @@ class RosChannel {
   }
 
   Future<List<RobotMove>> listMcActions() async {
-    final result = await _connectedClient()
-        .callService<
-          aimdk.GetMcAvailableActionsRequest,
-          aimdk.GetMcAvailableActionsResponse
-        >(
-          '$mcServicePrefix/GetMcAvailableActions',
-          aimdk.GetMcAvailableActionsRequest(request: _mcRequest()),
-          timeout: const Duration(seconds: 5),
-        );
-    if (result.header.code != 0) {
-      throw StateError('获取可用动作失败：${result.header.code}');
-    }
-    final moves = RobotMove.available(result);
-    robotIdentity.value ??= RobotIdentity.detect(moves: moves);
-    return moves;
+    final identity = await getRobotIdentity();
+    return RobotMove.forIdentity(identity);
   }
 
   Future<aimdk.McActionInfo> getMcAction() async {
@@ -519,7 +508,11 @@ class RosChannel {
   }
 
   Future<McActionFeedback> setDampingMode() => setMcAction(
-    const RobotMove(aimdk.McAction.dampingDefault, 'DAMPING_DEFAULT', '阻尼模式'),
+    const RobotMove(aimdk.McAction.dampingDefault, 'DAMPING_DEFAULT', '紧急停止'),
+  );
+
+  Future<McActionFeedback> exitEmergencyMode() => setMcAction(
+    const RobotMove(aimdk.McAction.passiveDefault, 'PASSIVE_DEFAULT', '退出急停'),
   );
 
   Future<McActionFeedback> setMcAction(RobotMove move) async {

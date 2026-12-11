@@ -2,7 +2,7 @@ import 'robot_identity.dart';
 import 'package:ros_flutter_gui_app/generated/robot_interfaces/aimdk_msgs.dart'
     as aimdk;
 
-/// Labels for the Q-series commands. Runtime availability comes from the robot.
+/// Action codes and labels used by the app.
 class RobotMove {
   const RobotMove(this.id, this.symbol, this.label, {this.common = false});
   final int id;
@@ -22,7 +22,7 @@ class RobotMove {
     RobotMove(1017, 'BIPED_LEAVE_SEAT', '离座', common: true),
     RobotMove(1003, 'MIMIC', '模仿动作', common: true),
     RobotMove(1015, 'BIPED_RUN', '跑步', common: true),
-    RobotMove(2, 'DAMPING_DEFAULT', '阻尼模式', common: true),
+    RobotMove(2, 'DAMPING_DEFAULT', '紧急停止', common: true),
     RobotMove(1, 'PASSIVE_DEFAULT', '被动模式'),
     RobotMove(1009, 'LIE_FACE_DOWN', '俯卧'),
     RobotMove(1010, 'LIE_FACE_UP', '仰躺'),
@@ -40,15 +40,15 @@ class RobotMove {
 
   static const quadruped = [
     RobotMove(3, 'QUAD_LIE_DOWN', '四足躺下', common: true),
-    RobotMove(10, 'QUADRUPED_TO_BIPED', '切二足', common: true),
+    RobotMove(10, 'QUADRUPED_TO_BIPED', '切双足', common: true),
     RobotMove(11, 'QUADRUPED_TO_BIPED_ROTATE', '四足切换两足形态-带旋转'),
     RobotMove(12, 'QUADRUPED_TO_BIPED_FRONTFLIP', '四足切换双足形态-前空翻'),
     RobotMove(20, 'BIPED_TO_QUADRUPED', '切四足', common: true),
     RobotMove(21, 'BIPED_TO_QUADRUPED_ROTATE', '两足切换四足形态-旋转'),
     RobotMove(22, 'BIPED_TO_QUADRUPED_FRONTFLIP', '两足切换四足形态-前空翻'),
     RobotMove(100, 'QUADRUPED_RECOVERY', '倒地四足站起'),
-    RobotMove(101, 'QUADRUPED_STAND_DEFAULT', '四足站立模式', common: true),
-    RobotMove(102, 'QUADRUPED_LOCOMOTION_DEFAULT', '四足行走/奔跑模式', common: true),
+    RobotMove(101, 'QUADRUPED_STAND_DEFAULT', '四足站立', common: true),
+    RobotMove(102, 'QUADRUPED_LOCOMOTION_DEFAULT', '四足走跑', common: true),
     RobotMove(112, 'QUADRUPED_LOCOMOTION_RUN', '四足奔跑模式'),
     RobotMove(103, 'QUADRUPED_LOCOMOTION_TERRAIN', '四足越障行走模式'),
     RobotMove(104, 'QUADRUPED_LOCOMOTION_BIONIC', '四足仿生模式'),
@@ -105,57 +105,37 @@ class RobotMove {
     return description.isEmpty ? '动作 $id' : description;
   }
 
-  static List<RobotMove> available(
-    aimdk.GetMcAvailableActionsResponse response,
-  ) {
-    final raw = response.commands
-        .map(
-          (command) => RobotMove(
-            command.action.value,
-            command.actionDesc,
-            command.actionDesc,
-          ),
-        )
-        .toList();
-    final family = RobotIdentity.detect(moves: raw).family;
-    final choices = catalog(family);
-    final commands = response.commands.isNotEmpty
-        ? response.commands
-        : [
-            for (final move in choices)
-              if (response.actions.contains(move.symbol))
-                aimdk.McActionCommand(
-                  action: aimdk.McAction(value: move.id),
-                  actionDesc: move.symbol,
-                ),
-          ];
-    final result = <String, RobotMove>{};
-    for (final command in commands) {
-      // Zero-valued diagnostic commands have no executable action enum.
-      if (command.action.value <= 0) continue;
-      RobotMove? known;
-      for (final move in choices) {
-        if (move.id == command.action.value &&
-            move.symbol == command.actionDesc) {
-          known = move;
-          break;
-        }
-      }
-      final move = RobotMove(
-        command.action.value,
-        command.actionDesc,
-        known?.label ?? nameFor(command.action.value, command.actionDesc),
-        common: known?.common ?? false,
-      );
-      result[move.key] = move;
-    }
-    final order = {
-      for (var i = choices.length - 1; i >= 0; i--) choices[i].symbol: i,
-    };
-    return result.values.toList()..sort(
-      (a, b) => (order[a.symbol] ?? 999).compareTo(order[b.symbol] ?? 999),
-    );
-  }
+  static const q1Actions = <RobotMove>[
+    RobotMove(1007, 'STAND_UP', '站起', common: true),
+    RobotMove(201, 'BIPED_STAND_DEFAULT', '站立', common: true),
+    RobotMove(1002, 'BIPED_WALK_RUN', '走跑', common: true),
+    RobotMove(1008, 'LYING_DEFAULT', '躺姿', common: true),
+    RobotMove(1001, 'STORE_DEFAULT', '收纳', common: true),
+    RobotMove(2, 'DAMPING_DEFAULT', '紧急停止', common: true),
+    RobotMove(200, 'BIPED_RECOVERY', '倒地站起'),
+  ];
+
+  static const t1Actions = <RobotMove>[
+    RobotMove(3, 'QUAD_LIE_DOWN', '四足躺下', common: true),
+    RobotMove(10, 'QUADRUPED_TO_BIPED', '切双足', common: true),
+    RobotMove(20, 'BIPED_TO_QUADRUPED', '切四足', common: true),
+    RobotMove(100, 'QUADRUPED_RECOVERY', '倒地四足站起'),
+    RobotMove(101, 'QUADRUPED_STAND_DEFAULT', '四足站立', common: true),
+    RobotMove(102, 'QUADRUPED_LOCOMOTION_DEFAULT', '四足走跑', common: true),
+    RobotMove(110, 'QUADRUPED_GET_DOWN_DEFAULT', '四足趴下', common: true),
+    RobotMove(111, 'QUADRUPED_SIT_DOWN_DEFAULT', '四足坐下', common: true),
+    RobotMove(200, 'BIPED_RECOVERY', '倒地两足站起', common: true),
+    RobotMove(201, 'BIPED_STAND_DEFAULT', '两足站立模式', common: true),
+    RobotMove(202, 'BIPED_LOCOMOTION_DEFAULT', '两足行走/奔跑模式', common: true),
+    RobotMove(2, 'DAMPING_DEFAULT', '紧急停止', common: true),
+  ];
+
+  static List<RobotMove> forIdentity(RobotIdentity identity) =>
+      switch (identity.family) {
+        RobotFamily.qSeries => q1Actions,
+        RobotFamily.quadruped => t1Actions,
+        _ => const [],
+      };
 }
 
 class McActionFeedback {

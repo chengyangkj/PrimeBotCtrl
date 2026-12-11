@@ -170,7 +170,7 @@ class _GamepadWidgetState extends State<GamepadWidget>
     if (!_tapGate.confirm(key.name)) {
       showControlToast(
         context,
-        key == KeyName.buttonB ? '再次按下B确认阻尼，机器人可能摔倒，请先扶稳。' : '再次按下确认切换动作',
+        key == KeyName.buttonB ? '再次按下B确认紧急停止，机器人可能摔倒，请先扶稳。' : '再次按下确认切换动作',
       );
       return;
     }

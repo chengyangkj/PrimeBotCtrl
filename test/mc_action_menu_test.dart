@@ -10,16 +10,13 @@ import 'package:ros_flutter_gui_app/generated/robot_interfaces/aimdk_msgs.dart'
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  testWidgets('basic T1 sheet keeps both normal shape switches after refresh', (
+  testWidgets('fixed T1 sheet exposes both normal shape switches', (
     tester,
   ) async {
     final sent = <int>[];
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: McActionMenu(
-        loadActions: () async => [
-          ...RobotMove.quadruped.where((move) => move.id >= 10 && move.id <= 22),
-          const RobotMove(999, 'CUSTOM_DANCE', '自定义跳舞'),
-        ],
+        loadActions: () async => RobotMove.t1Actions,
         readCurrent: () async => aimdk.McActionInfo(),
         sendAction: (move) async {
           sent.add(move.id);
@@ -30,16 +27,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('all-mc-actions')));
     await tester.pumpAndSettle();
-    for (var attempt = 0; attempt < 2; attempt++) {
-      expect(tester.widget<GridView>(find.byType(GridView))
-          .childrenDelegate.estimatedChildCount, 2);
-      expect(find.textContaining('带旋转'), findsNothing);
-      expect(find.textContaining('前空翻'), findsNothing);
-      expect(find.text('自定义跳舞'), findsNothing);
-      await tester.tap(find.byTooltip('刷新'));
-      await tester.pumpAndSettle();
-    }
-    for (final label in ['切二足', '切四足']) {
+    expect(tester.widget<GridView>(find.byType(GridView))
+        .childrenDelegate.estimatedChildCount, RobotMove.t1Actions.length);
+    expect(find.textContaining('带旋转'), findsNothing);
+    expect(find.textContaining('前空翻'), findsNothing);
+    expect(find.byTooltip('刷新'), findsNothing);
+    for (final label in ['切双足', '切四足']) {
       final entry = find.descendant(of: find.byType(GridView), matching: find.text(label));
       await tester.tap(entry);
       await tester.pump();
@@ -208,33 +201,6 @@ void main() {
         200,
       );
       await tester.pumpWidget(const SizedBox());
-    },
-  );
-
-  test(
-    'availability preserves robot commands and excludes zero-valued diagnostics',
-    () {
-      final moves = RobotMove.available(
-        aimdk.GetMcAvailableActionsResponse(
-          commands: [
-            aimdk.McActionCommand(
-              action: const aimdk.McAction(value: 1007),
-              actionDesc: 'STAND_UP',
-            ),
-            aimdk.McActionCommand(
-              action: const aimdk.McAction(value: 0),
-              actionDesc: 'TEST_PLATFORM',
-            ),
-            aimdk.McActionCommand(
-              action: const aimdk.McAction(value: 302),
-              actionDesc: 'BIPED_RECORD_UPPER',
-            ),
-          ],
-        ),
-      );
-      expect(moves.map((m) => m.id), [1007, 302]);
-      expect(moves.first.label, '站起');
-      expect(moves.any((m) => m.id == 1013), isFalse);
     },
   );
 

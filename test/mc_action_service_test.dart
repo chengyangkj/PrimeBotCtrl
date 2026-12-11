@@ -25,6 +25,7 @@ void main() {
       await globalSetting.init();
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final channel = RosChannel(autoConnect: false);
+      final services = <String>[];
       final received = Completer<Map<String, dynamic>>();
       final connected = Completer<WebSocket>();
       server.listen((request) async {
@@ -34,6 +35,7 @@ void main() {
           final message = jsonDecode(raw as String) as Map<String, dynamic>;
           if (message['op'] != 'call_service') return;
           final service = message['service'] as String;
+          services.add(service);
           if (service.endsWith('/SetMcAction')) {
             received.complete(message);
             return;
@@ -47,16 +49,6 @@ void main() {
                     'series': 'Q2',
                     'name': 'test',
                     'secret': 'ignored-fixture',
-                  }
-                  : service.endsWith('/GetMcAvailableActions')
-                  ? {
-                    'header': {'code': 0},
-                    'commands': [
-                      {
-                        'action': {'value': 1007},
-                        'action_desc': 'STAND_UP',
-                      },
-                    ],
                   }
                   : {
                     'header': {'code': 0},
@@ -78,7 +70,9 @@ void main() {
       });
       try {
         expect(await channel.connect('ws://127.0.0.1:${server.port}'), isTrue);
-        expect((await channel.listMcActions()).single.id, 1007);
+        expect(await channel.listMcActions(), RobotMove.q1Actions);
+        expect(await channel.listMcActions(), RobotMove.q1Actions);
+        expect(services, ['/aimdk_5Fmsgs/srv/GetRobotInfo']);
         expect((await channel.getMcAction()).currentAction.value, 1);
         final identity = await channel.getRobotIdentity();
         expect(identity.series, 'Q2');

@@ -88,7 +88,7 @@ void main() {
               child: McActionMenu(
                 loadActions:
                     () async => const [
-                      RobotMove(2, 'DAMPING_DEFAULT', '阻尼模式', common: true),
+                      RobotMove(2, 'DAMPING_DEFAULT', '紧急停止', common: true),
                     ],
                 readCurrent: () async => aimdk.McActionInfo(),
                 sendAction: (_) async {
@@ -104,13 +104,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('阻尼模式'));
+      await tester.tap(find.text('紧急停止'));
       await tester.pump();
       expect(sent, 0);
       expect(find.textContaining('再次点击'), findsOneWidget);
       expect(find.textContaining('摔倒'), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
-      await tester.tap(find.text('阻尼模式'));
+      await tester.tap(find.text('紧急停止'));
       await tester.pump();
       expect(sent, 1);
       await tester.pump(const Duration(seconds: 4));
@@ -119,7 +119,7 @@ void main() {
       await tester.pumpAndSettle();
       final action = find.descendant(
         of: find.byType(GridView),
-        matching: find.text('阻尼模式'),
+        matching: find.text('紧急停止'),
       );
       await tester.tap(action);
       await tester.pump();

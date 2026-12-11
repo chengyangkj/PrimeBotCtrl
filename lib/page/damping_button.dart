@@ -1,15 +1,22 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'control_toast.dart';
 import 'package:ros_flutter_gui_app/basic/mc_action.dart';
+import 'package:ros_flutter_gui_app/generated/robot_interfaces/aimdk_msgs.dart'
+    as aimdk;
 
 class DampingButton extends StatefulWidget {
   const DampingButton({
     super.key,
     required this.sendDamping,
+    this.sendPassive,
+    this.liveState,
     this.onHoldStarted,
   });
   final Future<McActionFeedback> Function() sendDamping;
+  final Future<McActionFeedback> Function()? sendPassive;
+  final ValueListenable<aimdk.McCommonState?>? liveState;
   final VoidCallback? onHoldStarted;
   @override
   State<DampingButton> createState() => _DampingButtonState();
@@ -24,6 +31,7 @@ class _DampingButtonState extends State<DampingButton>
   Timer? _completion;
   int? _pointer;
   bool _sending = false, _foreground = true;
+  bool _exitEmergencyOnHold = false;
   @override
   void initState() {
     super.initState();
@@ -52,6 +60,13 @@ class _DampingButtonState extends State<DampingButton>
     if (!_sending) _progress.reset();
   }
 
+  bool _isEmergency(aimdk.McCommonState? state) {
+    final action = state?.actionInfo;
+    return action != null &&
+        (action.currentAction.value == aimdk.McAction.dampingDefault ||
+            action.actionDesc.toUpperCase() == 'DAMPING_DEFAULT');
+  }
+
   Future<void> _execute() async {
     if (_sending ||
         _pointer == null ||
@@ -63,10 +78,18 @@ class _DampingButtonState extends State<DampingButton>
     _progress.value = 1;
     setState(() => _sending = true);
     try {
-      final result = await widget.sendDamping();
-      if (mounted) showControlToast(context, '阻尼模式：${result.message}');
+      final exiting = _exitEmergencyOnHold;
+      final send = exiting ? widget.sendPassive : widget.sendDamping;
+      if (send == null) throw StateError('退出急停接口不可用');
+      final result = await send();
+      if (mounted) {
+        showControlToast(
+          context,
+          '${exiting ? '退出急停' : '紧急停止'}：${result.message}',
+        );
+      }
     } catch (error) {
-      if (mounted) showControlToast(context, '阻尼请求失败：$error');
+      if (mounted) showControlToast(context, '操作失败：$error');
     } finally {
       if (mounted) {
         setState(() => _sending = false);
@@ -85,6 +108,16 @@ class _DampingButtonState extends State<DampingButton>
 
   @override
   Widget build(BuildContext context) {
+    final liveState = widget.liveState;
+    if (liveState == null) return _buildButton(context, false);
+    return ValueListenableBuilder<aimdk.McCommonState?>(
+      valueListenable: liveState,
+      builder: (context, state, _) =>
+          _buildButton(context, _isEmergency(state)),
+    );
+  }
+
+  Widget _buildButton(BuildContext context, bool isEmergency) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final background = dark ? const Color(0xff7b343c) : const Color(0xffffe3e6);
     final foreground = dark ? const Color(0xffffe8eb) : const Color(0xff962c3e);
@@ -93,7 +126,7 @@ class _DampingButtonState extends State<DampingButton>
         : const Color(0xffffb7c1);
     return Semantics(
       button: true,
-      label: '长按1秒切换阻尼，机器人可能摔倒',
+      label: isEmergency ? '长按1秒退出急停' : '长按1秒紧急停止，机器人可能摔倒',
       enabled: !_sending,
       child: Listener(
         key: const ValueKey('damping-mode-button'),
@@ -101,8 +134,12 @@ class _DampingButtonState extends State<DampingButton>
         onPointerDown: (event) {
           if (_sending || _pointer != null || !_foreground) return;
           _pointer = event.pointer;
+          _exitEmergencyOnHold = isEmergency;
           widget.onHoldStarted?.call();
-          showControlToast(context, '长按1秒执行阻尼，机器人可能摔倒，请先扶稳。');
+          showControlToast(
+            context,
+            isEmergency ? '长按1秒退出急停。' : '长按1秒紧急停止，机器人可能摔倒，请先扶稳。',
+          );
           _progress.forward(from: 0);
           _completion = Timer(const Duration(seconds: 1), _execute);
         },
@@ -162,7 +199,10 @@ class _DampingButtonState extends State<DampingButton>
                             color: foreground,
                           ),
                         const SizedBox(width: 5),
-                        Text('阻尼', style: TextStyle(color: foreground)),
+                        Text(
+                          isEmergency ? '退出急停' : '紧急停止',
+                          style: TextStyle(color: foreground),
+                        ),
                       ],
                     ),
                   ),

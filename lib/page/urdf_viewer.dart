@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:three_js/three_js.dart' as three;
 import 'package:provider/provider.dart';
@@ -15,6 +16,7 @@ import 'package:ros_flutter_gui_app/basic/surface_motion.dart';
 import 'package:ros_flutter_gui_app/basic/obstacle_cloud.dart';
 import 'package:ros_flutter_gui_app/display/urdf_three_scene.dart';
 import 'app_theme_button.dart';
+import '../basic/battery_telemetry.dart';
 
 export 'package:ros_flutter_gui_app/display/urdf_three_scene.dart';
 
@@ -29,6 +31,7 @@ class UrdfViewer extends StatefulWidget {
     this.cloud,
     this.bodyPosture,
     this.motion,
+    this.battery,
     this.showAppearanceToggle = true,
     this.surfaceBuilder,
   });
@@ -37,6 +40,7 @@ class UrdfViewer extends StatefulWidget {
   final ObstacleCloud? cloud;
   final BodyPostureTelemetry? bodyPosture;
   final SurfaceMotion? motion;
+  final ValueListenable<BatteryTelemetry?>? battery;
   final bool showAppearanceToggle;
   // Allows hosts/tests to supply a surface without opening a native GL context.
   final UrdfSurfaceBuilder? surfaceBuilder;
@@ -111,6 +115,7 @@ class _UrdfViewerState extends State<UrdfViewer> {
     widget.cloud?.addListener(_syncCloud);
     widget.bodyPosture?.addListener(_syncBody);
     widget.motion?.addListener(_syncMotion);
+    widget.battery?.addListener(_syncBattery);
   }
 
   @override
@@ -123,6 +128,7 @@ class _UrdfViewerState extends State<UrdfViewer> {
     oldWidget.cloud?.removeListener(_syncCloud);
     oldWidget.bodyPosture?.removeListener(_syncBody);
     oldWidget.motion?.removeListener(_syncMotion);
+    oldWidget.battery?.removeListener(_syncBattery);
     if (oldWidget.model != widget.model) {
       _pointers.clear();
       _scene.dispose();
@@ -154,6 +160,7 @@ class _UrdfViewerState extends State<UrdfViewer> {
     }
     _scene.updateBodyPosture(widget.bodyPosture?.value);
     _syncMotion();
+    _syncBattery();
     _syncCloud();
   }
 
@@ -165,6 +172,8 @@ class _UrdfViewerState extends State<UrdfViewer> {
   void _syncMotion() => _scene.updateVelocity(
     widget.motion?.value ?? const SurfaceVelocity(0, 0),
   );
+
+  void _syncBattery() => _scene.updateBattery(widget.battery?.value);
 
   void _syncCloud() {
     _scene.updateCloud(
@@ -179,6 +188,7 @@ class _UrdfViewerState extends State<UrdfViewer> {
     widget.cloud?.removeListener(_syncCloud);
     widget.bodyPosture?.removeListener(_syncBody);
     widget.motion?.removeListener(_syncMotion);
+    widget.battery?.removeListener(_syncBattery);
     _scene.dispose();
     super.dispose();
   }

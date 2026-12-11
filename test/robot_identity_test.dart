@@ -29,23 +29,13 @@ void main() {
       RobotFamily.qSeries,
     );
     expect(RobotIdentity.detect().family, RobotFamily.unknown);
-    final available = RobotMove.available(
-      aimdk.GetMcAvailableActionsResponse(
-        commands: [
-          aimdk.McActionCommand(
-            action: const aimdk.McAction(value: 101),
-            actionDesc: 'QUADRUPED_STAND_DEFAULT',
-          ),
-          aimdk.McActionCommand(
-            action: const aimdk.McAction(value: 107),
-            actionDesc: 'QUADRUPED_LOCOMOTION_HANDSHAKE',
-          ),
-        ],
-      ),
-    );
-    expect(available.map((move) => move.common), [true, true]);
-    expect(available.first.label, contains('四足'));
-    expect(available.any((move) => move.id >= 1000), isFalse);
+    final q1 = RobotMove.forIdentity(RobotIdentity.detect(series: 'Q1'));
+    final t1 = RobotMove.forIdentity(RobotIdentity.detect(series: 'T1'));
+    expect(q1.map((move) => move.id), contains(1007));
+    expect(q1.map((move) => move.id), isNot(contains(10)));
+    expect(t1.map((move) => move.id), containsAll([10, 20]));
+    expect(t1.map((move) => move.id), isNot(contains(1007)));
+    expect(RobotMove.forIdentity(RobotIdentity.detect()), isEmpty);
   });
 
   testWidgets(
@@ -82,7 +72,7 @@ void main() {
         expect(find.text(quad ? '四足机器人' : 'Q2'), findsNothing);
         await tester.tap(find.byKey(const ValueKey('all-mc-actions')));
         await tester.pumpAndSettle();
-        expect(find.text('全部动作 · ${quad ? '四足机器人' : 'Q2'}'), findsOneWidget);
+        expect(find.text('基础动作 · ${quad ? '四足机器人' : 'Q2'}'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       }
     },
@@ -117,11 +107,11 @@ void main() {
         const McActionFeedback(accepted: false, message: '机器人正在充电'),
       );
       await tester.pumpAndSettle();
-      expect(find.text('阻尼模式：机器人正在充电'), findsOneWidget);
+      expect(find.text('紧急停止：机器人正在充电'), findsOneWidget);
       expect(find.byType(SnackBar), findsNothing);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
-      expect(find.text('阻尼模式：机器人正在充电'), findsNothing);
+      expect(find.text('紧急停止：机器人正在充电'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );

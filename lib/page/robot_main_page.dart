@@ -147,6 +147,7 @@ class _RobotMainPageState extends State<RobotMainPage>
                       joints: channel.joints,
                       bodyPosture: channel.bodyPosture,
                       motion: channel.surfaceMotion,
+                      battery: channel.battery,
                       showAppearanceToggle: false,
                       cloud: channel.obstacles,
                       surfaceBuilder: widget.robotSurfaceBuilder,
@@ -167,10 +168,7 @@ class _RobotMainPageState extends State<RobotMainPage>
             top: 30,
             child: Row(
               spacing: 6,
-              children: [
-                _colorButton(channel),
-                const AppThemeButton(),
-              ],
+              children: [_colorButton(channel), const AppThemeButton()],
             ),
           ),
           Positioned(
@@ -178,6 +176,8 @@ class _RobotMainPageState extends State<RobotMainPage>
             bottom: size.width < 540 ? 295 : 18,
             child: DampingButton(
               sendDamping: channel.setDampingMode,
+              sendPassive: channel.exitEmergencyMode,
+              liveState: channel.mcState,
               onHoldStarted: channel.remote.stop,
             ),
           ),

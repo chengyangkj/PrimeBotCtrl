@@ -179,7 +179,7 @@ class _McActionMenuState extends State<McActionMenu> {
     if (!_tapGate.confirm(move.key)) {
       showControlToast(
         context,
-        move.id == 2 ? '再次点击「阻尼模式」确认，机器人可能摔倒，请先扶稳。' : '再次点击「${move.label}」确认切换',
+        move.id == 2 ? '再次点击「紧急停止」确认，机器人可能摔倒，请先扶稳。' : '再次点击「${move.label}」确认切换',
       );
       return;
     }
@@ -217,7 +217,6 @@ class _McActionMenuState extends State<McActionMenu> {
           Widget sheet(aimdk.McActionInfo? current) => _AllMovesSheet(
             moves: _moves,
             identity: _identity,
-            loadActions: widget.loadActions,
             sendAction: widget.sendAction,
             current: current,
           );
@@ -485,6 +484,16 @@ class GameSkillButton extends StatelessWidget {
   final bool primary, selected, busy;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
+  String get _displayLabel => switch (move.symbol) {
+    'QUADRUPED_TO_BIPED' => '切双足',
+    'QUADRUPED_RECOVERY' => '四足恢复',
+    'QUADRUPED_STAND_DEFAULT' => '四足站立',
+    'QUADRUPED_LOCOMOTION_DEFAULT' => '四足走跑',
+    'BIPED_RECOVERY' when move.label.contains('两足') => '双足恢复',
+    'BIPED_STAND_DEFAULT' when move.label.contains('两足') => '双足站立',
+    'BIPED_LOCOMOTION_DEFAULT' => '双足行走',
+    _ => move.label,
+  };
   IconData get _icon => switch (move.id) {
     1002 || 102 || 202 => Icons.directions_run,
     1007 || 101 || 201 => Icons.accessibility_new,
@@ -547,16 +556,24 @@ class GameSkillButton extends StatelessWidget {
                     ).withValues(alpha: onPressed == null ? 0.4 : 1),
                   ),
                 const SizedBox(height: 2),
-                Text(
-                  move.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: primary ? 12 : 10,
-                    fontWeight: primary ? FontWeight.w600 : FontWeight.w400,
-                    color: onPressed == null
-                        ? controlMutedForeground(context)
-                        : controlForeground(context),
+                SizedBox(
+                  width: size * 0.74,
+                  height: primary ? 18 : 14,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _displayLabel,
+                      maxLines: 1,
+                      softWrap: false,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: primary ? 12 : 10,
+                        fontWeight: primary ? FontWeight.w600 : FontWeight.w400,
+                        color: onPressed == null
+                            ? controlMutedForeground(context)
+                            : controlForeground(context),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -629,13 +646,11 @@ class _AllMovesSheet extends StatefulWidget {
   const _AllMovesSheet({
     required this.moves,
     required this.identity,
-    required this.loadActions,
     required this.sendAction,
     this.current,
   });
   final List<RobotMove> moves;
   final RobotIdentity identity;
-  final Future<List<RobotMove>> Function() loadActions;
   final Future<McActionFeedback> Function(RobotMove) sendAction;
   final aimdk.McActionInfo? current;
   @override
@@ -643,22 +658,14 @@ class _AllMovesSheet extends StatefulWidget {
 }
 
 class _AllMovesSheetState extends State<_AllMovesSheet> {
-  late List<RobotMove> _moves = _visibleMoves(widget.moves);
   String? _sending;
-  @override
-  void initState() {
-    super.initState();
-    if (_moves.isEmpty) unawaited(_refresh());
-  }
-
-  bool _loading = false;
   final _tapGate = ActionTapGate();
   Future<void> _send(RobotMove move) async {
     if (_sending != null) return;
     if (!_tapGate.confirm(move.key)) {
       showControlToast(
         context,
-        move.id == 2 ? '再次点击「阻尼模式」确认，机器人可能摔倒，请先扶稳。' : '再次点击「${move.label}」确认切换',
+        move.id == 2 ? '再次点击「紧急停止」确认，机器人可能摔倒，请先扶稳。' : '再次点击「${move.label}」确认切换',
       );
       return;
     }
@@ -675,18 +682,6 @@ class _AllMovesSheetState extends State<_AllMovesSheet> {
           _sending = null;
         });
       }
-    }
-  }
-
-  Future<void> _refresh() async {
-    setState(() => _loading = true);
-    try {
-      final moves = await widget.loadActions();
-      if (mounted) setState(() => _moves = _visibleMoves(moves));
-    } catch (error) {
-      if (mounted) showControlToast(context, '$error');
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -709,20 +704,14 @@ class _AllMovesSheetState extends State<_AllMovesSheet> {
                 ),
               ),
               IconButton(
-                tooltip: '刷新',
-                onPressed: _loading || _sending != null ? null : _refresh,
-                icon: const Icon(Icons.refresh),
-              ),
-              IconButton(
                 tooltip: '关闭',
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.close),
               ),
             ],
           ),
-          if (_loading) const LinearProgressIndicator(),
           Expanded(
-            child: _moves.isEmpty
+            child: widget.moves.isEmpty
                 ? const Center(child: Text('暂无可用动作'))
                 : GridView.builder(
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -733,9 +722,9 @@ class _AllMovesSheetState extends State<_AllMovesSheet> {
                       mainAxisSpacing: 10,
                       crossAxisSpacing: 10,
                     ),
-                    itemCount: _moves.length,
+                    itemCount: widget.moves.length,
                     itemBuilder: (context, index) {
-                      final move = _moves[index];
+                      final move = widget.moves[index];
                       return Center(
                         child: GameSkillButton(
                           move: move,
@@ -743,7 +732,7 @@ class _AllMovesSheetState extends State<_AllMovesSheet> {
                           selected:
                               widget.current?.currentAction.value == move.id,
                           busy: _sending == move.key,
-                          onPressed: _sending != null || _loading
+                          onPressed: _sending != null
                               ? null
                               : () => _send(move),
                         ),
